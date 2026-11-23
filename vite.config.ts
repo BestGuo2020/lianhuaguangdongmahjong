@@ -1,11 +1,13 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
+import { gameAssetManifest } from './scripts/gameAssetManifest.mjs'
 
 declare const process: { env: Record<string, string | undefined> }
 const apiTarget = process.env.VITE_API_TARGET ?? 'http://127.0.0.1:8000'
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), gameAssetManifest()],
+  optimizeDeps: { entries: ['index.html'] },
   test: {
     // 限定测试发现根目录，避免命令行的 `src` 子串过滤误扫 tmp/.pnpm-store
     // 中带有 src 路径的历史工作区副本。

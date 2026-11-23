@@ -102,12 +102,22 @@ export async function initVibeHub(): Promise<VibeHubSDK.Client | null> {
       vibeStatus.value = 'ready'
       return mock
     }
-    if (!canInitVibeHub || !('VibeHub' in window)) {
+    if (!canInitVibeHub) {
       vibeStatus.value = 'unavailable'
       return null
     }
     vibeStatus.value = 'initializing'
     try {
+      // 仅真实 SDK 路径需要平台脚本。第三方网络不应挡住启动页、单机或独立站。
+      if (!window.VibeHub) {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement('script')
+          script.src = VIBE_API_BASE + '/sdk/v3/vibehub.js'
+          script.onload = () => resolve()
+          script.onerror = () => reject(new Error('联机平台 SDK 加载失败'))
+          document.head.append(script)
+        })
+      }
       // 生产域显式给 apiBase（SDK 默认值硬编码旧域名）；本地开发不给，走 SDK 的 location.origin → vite 代理。
       const instance = await window.VibeHub.init(
         isVibeHost ? { work: VIBE_WORK_SLUG, apiBase: VIBE_API_BASE } : { work: VIBE_WORK_SLUG },

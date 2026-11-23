@@ -45,6 +45,7 @@ test('运行中切换五主题不会残留 DOM、探针或重复牌面缓存', a
   const legacyTileRequests = new Map<string, number>()
   const animeTileRequests = new Map<string, number>()
   page.on('request', (request) => {
+    if (request.headers()['x-game-preload']) return
     const path = new URL(request.url()).pathname
     const target = path.includes('/themes/llm-anime/v1/tiles/')
       ? animeTileRequests
@@ -122,6 +123,7 @@ test('主题可选纹理失败时回退纯色和渐变且继续 ready', async ({
   await mkdir(`${evidenceRoot}/fallbacks`, { recursive: true })
   const failedOptionalAssets: string[] = []
   await page.route(/\/(img\/llm-table\.webp|themes\/llm-anime\/v1\/(table-felt\.png|tile-back\.png))$/, async (route) => {
+    if (route.request().headers()['x-game-preload']) return route.continue()
     failedOptionalAssets.push(new URL(route.request().url()).pathname)
     await route.abort()
   })
@@ -150,6 +152,7 @@ test('关键牌面资源失败显示可重试错误，恢复后完成牌桌加�
   await mkdir(`${evidenceRoot}/fallbacks`, { recursive: true })
   let failTiles = true
   await page.route(/\/tiles\/[^/]+\.png$/, async (route) => {
+    if (route.request().headers()['x-game-preload']) return route.continue()
     if (failTiles) await route.fulfill({ status: 503, body: '' })
     else await route.continue()
   })

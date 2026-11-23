@@ -15,6 +15,7 @@ test('Kimi self and DeepSeek opponents have decoded action art before the table 
   let releaseOthers!: () => void
   const otherGate = new Promise<void>(resolve => { releaseOthers = resolve })
   await page.route('**/themes/llm-anime/v1/characters/**', async route => {
+    if (route.request().headers()['x-game-preload']) return route.continue()
     const url = route.request().url()
     cardRequests.push(url)
     if (!url.includes('/kimi/') && !url.includes('/deepseek/')) await otherGate
@@ -62,6 +63,7 @@ test('an unavailable active portrait does not hold the single-player table open 
   let releaseImage!: () => void
   const imageGate = new Promise<void>(resolve => { releaseImage = resolve })
   await page.route('**/characters/kimi/actions/call.jpg', async route => {
+    if (route.request().headers()['x-game-preload']) return route.continue()
     await imageGate
     await route.continue().catch(() => {})
   })

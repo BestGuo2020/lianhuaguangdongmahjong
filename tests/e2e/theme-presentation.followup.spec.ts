@@ -134,7 +134,8 @@ test('Phase 10 llmAnime 选择器即时保存并更新欢迎文字', async ({ pa
 })
 
 test('Phase 10 图片失败时保留角色文字与选择能力', async ({ page }) => {
-  await page.route('**/img/llm/**', (route) => route.fulfill({ status: 404, body: '' }))
+  await page.route('**/img/llm/**', (route) => route.request().headers()['x-game-preload']
+    ? route.continue() : route.fulfill({ status: 404, body: '' }))
   await page.goto('/?theme=llmAnime', { waitUntil: 'domcontentloaded' })
   await page.locator('.character-shortcut').click()
   await expect(page.locator('.anime-avatar-fallback').first()).toBeVisible()
@@ -194,7 +195,8 @@ test('Phase 10 移动横屏角色选择器固定预览且仅卡片区滚动', as
 })
 
 test('Phase 8 实体牌桌预览失败时显示明确回退', async ({ page }) => {
-  await page.route('**/themes/lobby/v1/jade.png', (route) => route.fulfill({ status: 503, body: '' }))
+  await page.route('**/themes/lobby/v1/jade.png', (route) => route.request().headers()['x-game-preload']
+    ? route.continue() : route.fulfill({ status: 503, body: '' }))
   await page.goto('/?theme=jade', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.theme-showcase')).toHaveAttribute('data-preview-state', 'error')
   await expect(page.locator('.theme-showcase-fallback')).toContainText('预览暂不可用')
