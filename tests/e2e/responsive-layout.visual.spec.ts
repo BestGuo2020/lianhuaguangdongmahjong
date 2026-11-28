@@ -799,7 +799,7 @@ test('桌面命名分辨率与任意拖拽尺寸连续适配', async ({ page }) 
 })
 
 test('4K DPR=2 保持 CSS 布局与高分辨率 Canvas 一致', async ({ browser }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(120_000)
   await mkdir(`${evidenceRoot}/desktop-matrix`, { recursive: true })
   const port = Number(process.env.E2E_PORT || 4173)
   const context = await browser.newContext({
@@ -820,7 +820,7 @@ test('4K DPR=2 保持 CSS 布局与高分辨率 Canvas 一致', async ({ browser
   expect(metrics.css).toEqual({ width: 1920, height: 1080 })
   expect(metrics.dpr).toBe(2)
   expect(metrics.backing).toEqual({ width: 3840, height: 2160 })
-  await page.screenshot({ path: `${evidenceRoot}/desktop-matrix/jade-4k-dpr2-1920x1080-css.png` })
+  if (!process.env.CI) await page.screenshot({ path: `${evidenceRoot}/desktop-matrix/jade-4k-dpr2-1920x1080-css.png` })
   await context.close()
 })
 

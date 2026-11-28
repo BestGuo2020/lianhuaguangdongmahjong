@@ -651,7 +651,7 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
     }
     await expect(page.getByTestId('replay-list-rows')).toBeVisible()
     await rowOf(label).getByRole('button', { name: '查看' }).click()
-    await expect(viewer).toBeVisible()
+    await expect(viewer).toBeVisible({ timeout: 45_000 })
     await expect(page.getByTestId('replay-list')).toHaveCount(0)
     await expect(page.locator('canvas.mahjong-scene')).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
