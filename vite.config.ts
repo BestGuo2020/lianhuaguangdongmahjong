@@ -7,6 +7,30 @@ const apiTarget = process.env.VITE_API_TARGET ?? 'http://127.0.0.1:8000'
 
 export default defineConfig({
   plugins: [vue(), gameAssetManifest()],
+  css: {
+    postcss: {
+      plugins: [{
+        postcssPlugin: 'webview-theme-colors',
+        Once(root, { list }) {
+          // Android WebView 114 可能把复合属性里的动态 color-mix() 误算成文字色。
+          // 先单独解析主题颜色，再用于边框或阴影。多层阴影各用自己的颜色。
+          root.walkDecls(/^(border(?:-top|-right|-bottom|-left)?|box-shadow|text-shadow)$/, (decl) => {
+            if (!decl.value.includes('color-mix(') || !decl.value.includes('var(')) return
+            const layers = list.comma(decl.value).map((layer, layerIndex) => {
+              const tokens = list.space(layer)
+              const colorIndex = tokens.findIndex(token => token.startsWith('color-mix(') && token.includes('var('))
+              if (colorIndex < 0) return layer
+              const color = `--webview-${decl.prop}-color-${layerIndex}`
+              decl.cloneBefore({ prop: color, value: tokens[colorIndex] })
+              tokens[colorIndex] = `var(${color})`
+              return tokens.join(' ')
+            })
+            decl.value = layers.join(', ')
+          })
+        },
+      }],
+    },
+  },
   optimizeDeps: { entries: ['index.html'] },
   test: {
     // 限定测试发现根目录，避免命令行的 `src` 子串过滤误扫 tmp/.pnpm-store
