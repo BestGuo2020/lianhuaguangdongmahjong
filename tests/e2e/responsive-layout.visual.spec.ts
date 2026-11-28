@@ -825,18 +825,20 @@ test('4K DPR=2 保持 CSS 布局与高分辨率 Canvas 一致', async ({ browser
 })
 
 test('摸打阶段相机固定，胡牌 shake 结束后精确复原', async ({ page }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(120_000)
   await mkdir(`${evidenceRoot}/camera`, { recursive: true })
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await page.setViewportSize({ width: 1366, height: 768 })
   await startMatch(page, 'jade', true, true)
   const canvas = page.locator('canvas.mahjong-scene')
   await expect(canvas).toHaveAttribute('data-camera-position', /.+/)
+  await page.clock.pauseAt(new Date('2026-01-02T00:00:00Z'))
 
   const sampleCamera = async (count: number, intervalMs: number) => {
     const samples: string[] = []
     for (let index = 0; index < count; index += 1) {
       samples.push((await canvas.getAttribute('data-camera-position')) ?? '')
-      await page.waitForTimeout(intervalMs)
+      await page.clock.runFor(intervalMs)
     }
     return samples
   }
@@ -845,17 +847,21 @@ test('摸打阶段相机固定，胡牌 shake 结束后精确复原', async ({ p
   expect(new Set(idleSamples)).toEqual(new Set(['0.000000,17.200000,11.800000']))
 
   await page.getByTestId('win-self-0').evaluate((element: HTMLElement) => element.click())
-  await expect.poll(async () => Number(await page.locator('.game-table-hud').getAttribute('data-win-effect-id')), {
-    timeout: 5_000,
-  }).toBeGreaterThan(0)
-  await page.waitForTimeout(200)
+  await page.clock.runFor(64)
+  await page.clock.fastForward(2_200)
+  await page.clock.runFor(64)
+  await expect(page.locator('.game-table-hud')).toHaveAttribute('data-win-effect-id', /^[1-9]\d+$/)
   const shakeSamples = await sampleCamera(8, 45)
-  expect(shakeSamples).toHaveLength(8)
+  expect(shakeSamples.some(position => position !== idleSamples[0])).toBe(true)
 
-  await page.waitForTimeout(2_600)
+  await page.clock.fastForward(3_000)
+  await page.clock.runFor(64)
   const restoredSamples = await sampleCamera(5, 60)
   expect(new Set(restoredSamples)).toEqual(new Set(['0.000000,17.200000,11.800000']))
-  await page.screenshot({ path: `${evidenceRoot}/camera/jade-1366x768-restored.png` })
+  if (!process.env.CI) {
+    await page.clock.resume()
+    await page.screenshot({ path: `${evidenceRoot}/camera/jade-1366x768-restored.png` })
+  }
 })
 
 test('896×414 下对家避开中央牌河且本家牌保持麻将比例', async ({ browser }) => {
