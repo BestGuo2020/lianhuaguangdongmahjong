@@ -12,7 +12,7 @@ test('a locked seven-pairs player never sees a kong that breaks readiness', asyn
 
 test('a locked player can see and click the real discard-kong button after the quick-auto delay', async ({ page }) => {
   // 引擎建窗前固定时钟，不能事后回拨到 opensAt 之前。
-  await page.clock.install({ time: new Date('2026-09-19T00:00:00Z') })
+  await page.clock.install({ time: new Date('2026-09-18T00:00:00Z') })
   await page.clock.pauseAt(new Date('2026-09-19T00:00:00Z'))
   await page.goto('/tests/e2e/fixtures/blood-flow-claims.html?lockedKong=1&lockedAutoMs=800&countdown=1')
   const gang = page.locator('.action-bar').getByRole('button', { name: '杠', exact: true })
@@ -39,7 +39,7 @@ test('a locked player may explicitly pass a discard-kong when no win is availabl
 async function setup(page: Page, kind: string, canWin = true) {
   await page.goto('/tests/e2e/fixtures/blood-flow-claims.html')
   await expect(page.locator('.action-bar')).toBeVisible()
-  await page.clock.install({ time: new Date('2026-09-19T00:00:00Z') })
+  await page.clock.install({ time: new Date('2026-09-18T00:00:00Z') })
   await page.clock.pauseAt(new Date('2026-09-19T00:00:00Z'))
   await page.evaluate(async ({ kind, canWin }) => {
     const { useBloodFlowGame } = await import('/src/game/variants/lotus/bloodFlow/useBloodFlowGame.ts')
