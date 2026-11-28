@@ -34,7 +34,7 @@ interface TileFlowOptions {
     playerIndex: number,
     tile: TileType,
     drawAgain: () => Promise<boolean>,
-  ) => Promise<boolean | undefined>
+  ) => boolean | Promise<boolean> | undefined
   takeTailTile?: (wall: TileType[], headDrawn: number) => TileType | null
   initialWallSize?: number
   /** 跟庄规则跟踪器：每次出牌后、响应编排前调用（可选）。 */
@@ -73,7 +73,8 @@ export function createTileFlowExecutor(options: TileFlowOptions) {
       options.endDraw()
       return false
     }
-    const specialResult = await options.handleSpecialDraw?.(playerIndex, tile, () => drawFor(playerIndex, true))
+    // 普通摸牌在同一批响应式更新内缩短牌墙并更新手牌，让牌桌直接移除牌头。
+    const specialResult = options.handleSpecialDraw?.(playerIndex, tile, () => drawFor(playerIndex, true))
     if (specialResult !== undefined) return specialResult
     player.hand = [...player.hand, tile]
     // 摸牌必须先保留在最右侧，牌桌和 HUD 都据此绘制摸牌间隙；

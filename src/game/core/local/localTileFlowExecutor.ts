@@ -27,7 +27,7 @@ export function createLocalTileFlowExecutor(options: LocalTileFlowExecutorOption
   return createTileFlowExecutor({
     ...options,
     getTurnFlow: options.getTurnOrchestrator,
-    async handleSpecialDraw(playerIndex, tile, drawAgain) {
+    handleSpecialDraw(playerIndex, tile, drawAgain) {
       if (tile !== 'red') return undefined
       const player = options.state.players[playerIndex]
       player.redCount += 1
@@ -40,12 +40,10 @@ export function createLocalTileFlowExecutor(options: LocalTileFlowExecutorOption
       }
       player.melds.push({ type: 'flower', tile: 'red', tiles: ['red'] })
       options.showTableAction('flower-gang', playerIndex, null, tile, player.melds.length - 1)
-      await Promise.all([
+      return Promise.all([
         isLocalLlmSeat(playerIndex) ? Promise.resolve() : options.playSoundAndWait('gang.mp3'),
         options.wait(PACE_MS.redKongDraw),
-      ])
-      if (options.state.phase.value === 'settled') return false
-      return drawAgain()
+      ]).then(() => options.state.phase.value === 'settled' ? false : drawAgain())
     },
   })
 }
