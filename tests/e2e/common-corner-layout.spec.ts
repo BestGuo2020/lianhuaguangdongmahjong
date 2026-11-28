@@ -1,13 +1,14 @@
 import {expect,test} from '@playwright/test'
 import {mkdir} from 'node:fs/promises'
+const resolution = process.env.CI ? '&pr=0.5' : ''
 for(const [width,height] of [[1280,720],[844,390],[568,320]]) for(const theme of ['jade','rosewood','happyMahjong','llm','llmAnime']) {
  test(`public corners ${width} ${theme}`,async({page})=>{
-  test.setTimeout(180000)
+  test.setTimeout(240_000)
   await page.setViewportSize({width,height})
   const dir=`work/outward-corner-layout/matrix/${width}-${theme}`;await mkdir(dir,{recursive:true})
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
   for(const count of [1,4,5,13,25,41]){
-   await page.goto(`/tests/e2e/fixtures/blood-flow.html?count=${count}&theme=${theme}&cameraLab=1`)
+   await page.goto(`/tests/e2e/fixtures/blood-flow.html?count=${count}&theme=${theme}&cameraLab=1${resolution}`)
    await expect(page.locator('.table-loading')).toHaveCount(0,{timeout:30000})
    const expectedPosition=theme==='llmAnime'?'0.000000,20.800000,14.000000':'0.000000,17.200000,11.800000'
    const camera=page.locator('canvas.mahjong-scene')

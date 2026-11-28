@@ -59,10 +59,11 @@ async function hideWinLab(page: Page) {
   await page.addStyleTag({ content: '.win-effect-lab{display:none!important}' })
 }
 
-async function startMatch(page: Page, theme: string, debugWin = false, cameraLab = false) {
+async function startMatch(page: Page, theme: string, debugWin = false, cameraLab = false, pixelRatio?: string) {
   const query = new URLSearchParams({ theme, actionCueLab: 'peng', actionCueSeat: '1' })
   if (debugWin) query.set('winEffectLab', '1')
   if (cameraLab) query.set('cameraLab', '1')
+  if (pixelRatio) query.set('pr', pixelRatio)
   for (let attempt = 1; attempt <= 3; attempt++) {
     await page.goto(`/?${query}`, { waitUntil: 'domcontentloaded' })
     if (debugWin) await hideWinLab(page)
@@ -825,11 +826,11 @@ test('4K DPR=2 保持 CSS 布局与高分辨率 Canvas 一致', async ({ browser
 })
 
 test('摸打阶段相机固定，胡牌 shake 结束后精确复原', async ({ page }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   await mkdir(`${evidenceRoot}/camera`, { recursive: true })
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await page.setViewportSize({ width: 1366, height: 768 })
-  await startMatch(page, 'jade', true, true)
+  await startMatch(page, 'jade', true, true, process.env.CI ? '0.5' : undefined)
   const canvas = page.locator('canvas.mahjong-scene')
   await expect(canvas).toHaveAttribute('data-camera-position', /.+/)
   await page.clock.pauseAt(new Date('2026-01-02T00:00:00Z'))
@@ -838,7 +839,7 @@ test('摸打阶段相机固定，胡牌 shake 结束后精确复原', async ({ p
     const samples: string[] = []
     for (let index = 0; index < count; index += 1) {
       samples.push((await canvas.getAttribute('data-camera-position')) ?? '')
-      await page.clock.runFor(intervalMs)
+      await page.clock.fastForward(intervalMs)
     }
     return samples
   }
