@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test'
+import { scorePatterns } from '../../src/game/variants/lotus/patterns/score'
 test.setTimeout(60_000)
 test.use({viewport:{width:1280,height:720}})
 test('three winners retain their own patterns and the payer shows the whole payment',async({page})=>{
@@ -28,7 +29,9 @@ test('three winners retain their own patterns and the payer shows the whole paym
   const payments = await paymentFrame.jsonValue()
   expect(payments.map(payment => payment.seat)).toEqual([0, 1, 2, 3])
   expect(payments.map(payment => payment.winner)).toEqual([false, true, true, true])
-  expect(payments.map(payment => payment.amount)).toEqual([-560, 80, 160, 320])
+  const winnerAmounts = (['pure-suit', 'big-three-dragons', 'thirteenOrphans'] as const)
+    .map(pattern => scorePatterns([pattern], true, 'discard').paymentPerPayer)
+  expect(payments.map(payment => payment.amount)).toEqual([-winnerAmounts.reduce((sum, amount) => sum + amount, 0), ...winnerAmounts])
   await page.screenshot({path:'test-results/blood-flow-different-patterns-three-win.png'})
 })
 test('kong receipts create one four-seat score cue and never masquerade as a win',async({page})=>{

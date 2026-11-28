@@ -333,6 +333,7 @@ test('llmAnime 移动端菜单沿用共享版式且顶栏按钮视觉缩小', as
   await page.screenshot({ path: `${evidenceRoot}/extreme/llmAnime-896x414-audio-menu.png` })
 
   await page.goto('/?theme=jade', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('button', { name: '切换牌桌主题' })).toBeVisible({ timeout: 30_000 })
   const sharedControlMetrics = await page.evaluate(() => {
     const trigger = document.querySelector<HTMLElement>('.theme-toggle')!
     const face = getComputedStyle(trigger, '::before')
