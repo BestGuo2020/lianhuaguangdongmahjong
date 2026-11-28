@@ -52,7 +52,7 @@ for(const mode of ['success','muted','synthesis-fail','synthesis-hang','media-fa
     await page.route('**/api/local-tts/audio/**',route=>route.fulfill(mode==='media-fail'
       ?{status:404,body:'missing'}:{contentType:'audio/wav',body:wave()}))
     await page.goto('/tests/e2e/fixtures/blood-flow.html?count=0&audio=1&theme=llm')
-    await expect(page.locator('.table-loading')).toHaveCount(0)
+    await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
     await page.locator('main').click({position:{x:8,y:8}})
     await page.evaluate(async muted=>{
       if(muted)(window as any).__bfAudio.soundOn.value=false

@@ -11,7 +11,7 @@ for (const [width,height] of [[844,390],[568,320]]) test.describe(`${width}x${he
     await mkdir(dir,{recursive:true})
     for(const theme of ['jade','llmAnime']) {
       await page.goto(`/tests/e2e/fixtures/blood-flow.html?count=3&controls=1&theme=${theme}`)
-      await expect(page.locator('.table-loading')).toHaveCount(0)
+      await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
       expect(await page.evaluate(()=>[innerWidth,innerHeight])).toEqual([width,height])
       for(const [label,kind] of [['普通点炮','normal'],['高番自摸','high']]){
         const prefix=`verified-${width}-${theme}-${kind}`

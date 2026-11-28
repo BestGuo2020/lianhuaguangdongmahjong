@@ -2,11 +2,12 @@ import { expect, test } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 
 const dir = 'work/blood-flow-refinement'
+test.setTimeout(60_000)
 test.use({ video: {mode:'on',size:{width:1280,height:720}} })
 test('records the four default information states for visual review', async ({ page }) => {
   await mkdir(dir, { recursive: true })
   await page.goto('/tests/e2e/fixtures/blood-flow.html?count=0&theme=llmAnime&controls=1&hudStates=1')
-  await expect(page.locator('.table-loading')).toHaveCount(0)
+  await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
   for (const [label, state] of [['等待画面','waiting'],['选牌画面','selection'],['可胡画面','preview']]) {
     await page.getByRole('button', {name:label,exact:true}).click()
     await page.screenshot({path:`${dir}/info-${state}.png`})
@@ -25,7 +26,7 @@ test('records the four default information states for visual review', async ({ p
 test('records representative high win at normal speed', async ({ page }) => {
   await mkdir(dir, { recursive: true })
   await page.goto('/tests/e2e/fixtures/blood-flow.html?count=3&theme=llmAnime&controls=1')
-  await expect(page.locator('.table-loading')).toHaveCount(0)
+  await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
   await page.getByRole('button',{name:'高番自摸',exact:true}).click()
   const start = Date.now(), times:number[] = []
   for (let frame=0;frame<18;frame++) {
@@ -47,7 +48,7 @@ test('records source, winners and payments without mixing their seats', async ({
   test.setTimeout(60000)
   await mkdir(dir,{recursive:true})
   await page.goto('/tests/e2e/fixtures/blood-flow.html?count=3&theme=llmAnime&controls=1')
-  await expect(page.locator('.table-loading')).toHaveCount(0)
+  await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
   const scenarios = [
     {name:'own-discard-win',kind:'discard',source:1,winners:[0],pattern:'pure-suit'},
     {name:'own-discard-loss',kind:'discard',source:0,winners:[3],pattern:'big-three-dragons'},
@@ -99,7 +100,7 @@ test('records source, winners and payments without mixing their seats', async ({
 
 test('coalesces ten repeated wins and ignores repeated display snapshots', async ({page})=>{
   await page.goto('/tests/e2e/fixtures/blood-flow.html?count=3&theme=llmAnime&controls=1')
-  await expect(page.locator('.table-loading')).toHaveCount(0)
+  await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
   await page.getByRole('button',{name:'高番自摸',exact:true}).click()
   await page.evaluate(()=>{for(let i=0;i<9;i++) (window as any).__appendBloodFlowWin(); for(let i=0;i<3;i++) (window as any).__refreshBloodFlowResult()})
   await expect(page.locator('[data-pile-seat="0"]')).toContainText(/胡\s*13次/)

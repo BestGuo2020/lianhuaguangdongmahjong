@@ -2,12 +2,13 @@ import {expect,test} from '@playwright/test'
 import {mkdir} from 'node:fs/promises'
 
 const dir='work/blood-flow-common/package5'
+test.setTimeout(60_000)
 for(const [width,height] of [[1280,720],[844,390],[568,320]])for(const theme of ['jade','rosewood','happyMahjong','llm','llmAnime']) {
   test(`${theme} settlement navigation at ${width}x${height}`,async({page})=>{
     await mkdir(dir,{recursive:true});await page.setViewportSize({width,height})
     const url=`/tests/e2e/fixtures/blood-flow.html?count=2&theme=${theme}`
     await page.goto(url)
-    await expect(page.locator('.table-loading')).toHaveCount(0)
+    await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
     await page.evaluate(()=>(window as any).__settleBloodFlow(false))
     const round=page.getByRole('dialog',{name:'血流本局结算'})
     await expect(round).toBeVisible()

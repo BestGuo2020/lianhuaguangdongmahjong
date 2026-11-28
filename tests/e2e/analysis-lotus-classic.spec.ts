@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { shortenGameTimers } from './fixtures/shorten-game-timers'
 
 // 莲花广麻 P0+P1 分析记录（约定 §9 的 DoD；P1 见方案 §4）。
 //
@@ -265,6 +266,7 @@ async function openLotusClassicMatch(page: Page): Promise<void> {
   //（'莲花麻将' 与 '莲花麻将·血流' 都不含这串字，所以这个过滤器是唯一的）
   await page.locator('.picker-options button').filter({ hasText: '莲花广麻' }).click()
   await page.getByRole('button', { name: '确定', exact: true }).click()
+  await shortenGameTimers(page)
   await page.locator('.start-button').click()
 }
 

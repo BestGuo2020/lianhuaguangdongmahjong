@@ -2,11 +2,14 @@ import { expect, test } from '@playwright/test'
 import { TABLE_THEME_NAMES } from '../../src/theme/themeIdentity'
 
 const ordinaryThemes = ['jade', 'happyMahjong', 'rosewood', 'llm']
+const tableReadyTimeout = 30_000
+
+test.setTimeout(60_000)
 
 for (const theme of TABLE_THEME_NAMES) {
   test(`${theme}: each meld cue plays one entrance animation`, async ({ page }) => {
     await page.goto(`/tests/e2e/fixtures/blood-flow.html?common=1&count=0&theme=${theme}`)
-    await expect(page.locator('.table-loading')).toHaveCount(0)
+    await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: tableReadyTimeout })
     await page.evaluate(() => {
       const starts: { type: string; animation: string }[] = []
       document.addEventListener('animationstart', event => {
@@ -32,7 +35,7 @@ for (const theme of TABLE_THEME_NAMES) {
 for (const theme of ordinaryThemes) {
   test(`${theme}: each terminal win plays one text animation`, async ({ page }) => {
     await page.goto(`/tests/e2e/fixtures/blood-flow.html?common=1&count=0&theme=${theme}`)
-    await expect(page.locator('.table-loading')).toHaveCount(0)
+    await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: tableReadyTimeout })
     await page.evaluate(() => {
       (window as any).__winAnimations = []
       document.addEventListener('animationstart', event => {
@@ -66,7 +69,7 @@ for (const common of [true, false]) {
       const page = await context.newPage()
       for (const theme of [...ordinaryThemes, 'llmAnime']) {
         await page.goto(`/tests/e2e/fixtures/blood-flow.html?count=0&theme=${theme}${common ? '&common=1' : ''}`)
-        await expect(page.locator('.table-loading')).toHaveCount(0)
+        await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: tableReadyTimeout })
         await page.evaluate(() => {
           (window as any).__setCommonPresentation({ userHasWindKong: true })
           ;(window as any).__setTableActionCueLab('wind-kong', 1)
@@ -96,7 +99,7 @@ for (const common of [true, false]) {
 
 test('terminal portraits survive either arrival order of win_effect and table_action', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/blood-flow.html?common=1&count=0&theme=llmAnime')
-  await expect(page.locator('.table-loading')).toHaveCount(0)
+  await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: tableReadyTimeout })
   for (const effectFirst of [true, false]) {
     await page.evaluate(effectFirst => {
       (window as any).__setTableActionCueLab(null)

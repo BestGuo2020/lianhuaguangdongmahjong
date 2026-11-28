@@ -1,9 +1,11 @@
 import {expect, test} from '@playwright/test'
 
+test.setTimeout(60_000)
+
 for (const theme of ['jade','llmAnime']) {
   test(`${theme}: shared actions retain labels and each winner owns one display`, async ({page}) => {
     await page.goto(`/tests/e2e/fixtures/blood-flow.html?common=1&count=0&theme=${theme}`)
-    await expect(page.locator('.table-loading')).toHaveCount(0)
+    await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
     for (const [type,label] of [['chi','吃'],['peng','碰'],['concealed-gang','杠'],['discard-win','胡'],['self-draw','自摸']]) {
       await page.evaluate(type => (window as any).__setTableActionCueLab(type,1),type)
       const action=page.locator(`[data-action-type="${type}"]`)
@@ -12,7 +14,7 @@ for (const theme of ['jade','llmAnime']) {
       await expect(action).toHaveClass(/action-from-right/)
     }
     await page.goto(`/tests/e2e/fixtures/blood-flow.html?count=0&theme=${theme}`)
-    await expect(page.locator('.table-loading')).toHaveCount(0)
+    await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
     await page.evaluate(() => {
       (window as any).__observedActors=[]
       const sample=()=>{

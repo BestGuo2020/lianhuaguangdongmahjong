@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { shortenGameTimers } from './fixtures/shorten-game-timers'
 
 // 「莲花麻将·翻精癞子」分析记录的端到端（约定 §9 的 P0 + P1）：
 // ① 真实引擎 + 真实分析区跑完一场 ⇒ 从 IndexedDB 读回，断言记录形状（config/decisionState/decision/settlement/reproduction）、
@@ -325,27 +326,11 @@ test('app-path：走真实 App 打完一场东风场，从分析库读回翻精�
   test.setTimeout(660_000)
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
-  // 节奏压缩：把页面里所有定时器压到 ≤250ms。整场东风场在真实节奏下要 **7 分钟**（实测），
-  // 而这条用例要锁的是"App 的端口传递那一行有没有生效"，不是真实配速 —— 压缩后同样走
-  // 真实 App、真实引擎、真实 UI 交互（点内层牌元素、点「继续」），只是不等演出。
-  //
-  // **下限不能压到 10ms**（2026-09-22 实测修正，这条用例此前在本机一直红）：
-  // 牌桌初始化要预加载 34 张牌面，`tileAssets.ts` 用 `window.setTimeout(..., FETCH_TIMEOUT_MS)`
-  // 给每个 `fetch` 挂了一个 **12 秒**的中止定时器；压到 10ms 就等于"10ms 内没回就中止"，
-  // 于是 34 个请求全被 abort（`net::ERR_ABORTED`）→「牌面资源加载失败」→ 牌桌报
-  // 「牌桌资源加载失败」→ `.flip-indicator` 永远不出现。实测：下限 10ms 必红，50/250/1000ms 都绿。
-  // 这不是"对局慢"（真实定时器是秒级，250ms 仍是十几倍压缩），而是把**网络超时**一起压缩了。
-  await page.addInitScript(() => {
-    const realSetTimeout = window.setTimeout.bind(window)
-    window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => (
-      realSetTimeout(handler as never, Math.min(Number(timeout) || 0, 250), ...args)
-    )) as typeof window.setTimeout
-  })
-
   await page.goto('/')
   await page.locator('.game-settings button', { hasText: '玩法' }).click()
   await page.getByRole('button', { name: /莲花麻将 翻精/ }).click()
   await page.getByRole('button', { name: '确定' }).click()
+  await shortenGameTimers(page)
   await page.getByRole('button', { name: /开始东风场/ }).click()
   await expect(page.locator('.flip-indicator')).toBeVisible({ timeout: 30_000 })
   await expect.poll(() => page.locator('.hand-tile-slot').count(), { timeout: 30_000 })
