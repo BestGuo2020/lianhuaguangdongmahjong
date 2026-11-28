@@ -28,17 +28,27 @@ for (const theme of ['jade', 'rosewood', 'happyMahjong', 'llm', 'llmAnime']) {
   })
 }
 test('three winners have separate 3D effects that survive subsequent table rebuilds and expire', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await page.goto('/tests/e2e/fixtures/blood-flow.html?count=12&theme=jade')
   await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
-  await expect(page.locator('canvas.mahjong-scene')).toHaveAttribute('data-blood-flow-effects', '0')
+  const canvas = page.locator('canvas.mahjong-scene')
+  await expect(canvas).toHaveAttribute('data-blood-flow-effects', '0')
+  await page.clock.pauseAt(new Date('2026-01-02T00:00:00Z'))
   await page.evaluate(() => (window as any).__appendBloodFlowMultiWin())
-  await expect(page.locator('canvas.mahjong-scene')).toHaveAttribute('data-blood-flow-effects', '3', { timeout: 15_000 })
+  await page.clock.runFor(64)
+  await page.clock.fastForward(3_000)
+  await page.clock.runFor(64)
+  await expect(canvas).toHaveAttribute('data-blood-flow-effects', '3')
   await page.evaluate(() => (window as any).__appendBloodFlowWin()) // forces the ordinary tile mesh rebuild
-  await expect(page.locator('canvas.mahjong-scene')).toHaveAttribute('data-blood-flow-effects', '3')
-  await page.waitForTimeout(350)
+  await page.clock.runFor(64)
+  await expect(canvas).toHaveAttribute('data-blood-flow-effects', '3')
   await page.screenshot({ path: 'test-results/blood-flow-three-win-effects.png' })
-  // 一炮多响 intro 顺延光效，且后续普通胡 cue 排在多响 cue 之后才过期。
-  await expect(page.locator('canvas.mahjong-scene')).toHaveAttribute('data-blood-flow-effects', '0', { timeout: 20_000 })
+  // Let the multi-win cue and then the queued single-win cue expire.
+  await page.clock.fastForward(10_000)
+  await page.clock.runFor(64)
+  await page.clock.fastForward(10_000)
+  await page.clock.runFor(64)
+  await expect(canvas).toHaveAttribute('data-blood-flow-effects', '0')
 })
 test('effect resource failure leaves the table usable and the next effect can recover', async ({ page }) => {
   const errors: string[] = []

@@ -15,7 +15,7 @@ for(const [width,height] of [[1280,720],[844,390],[568,320]]) test.describe(`${w
       await page.getByRole('button',{name:label,exact:true}).click()
       if(scene==='high'&&theme==='llmAnime') {
         await page.waitForFunction(()=>document.querySelectorAll('[data-actor-seat]').length>0)
-        await page.screenshot({path:`${dir}/${prefix}-actor.png`})
+        if (!process.env.CI) await page.screenshot({path:`${dir}/${prefix}-actor.png`})
       }
       const winnerCount = scene === 'multi' ? 3 : 1
       const titleFrame = await page.waitForFunction(count => {
@@ -25,21 +25,22 @@ for(const [width,height] of [[1280,720],[844,390],[568,320]]) test.describe(`${w
           return { x, y, w: width, h: height }
         })
         return titles.length === count && titles.every(title => title.h > 0) ? titles : null
-      }, winnerCount)
+      }, winnerCount, { timeout: 20_000 })
       const titles = await titleFrame.jsonValue()
       for(const r of titles){expect(r.x).toBeGreaterThanOrEqual(0);expect(r.x+r.w).toBeLessThanOrEqual(width);expect(r.y).toBeGreaterThanOrEqual(0);expect(r.y+r.h).toBeLessThan(height)}
       if(scene!=='multi') expect(titles[0].y+titles[0].h/2).toBeGreaterThan(height*.58)
-      await page.screenshot({path:`${dir}/${prefix}-${scene}.png`})
+      if (!process.env.CI) await page.screenshot({path:`${dir}/${prefix}-${scene}.png`})
       const paymentFrame = await page.waitForFunction(count => {
-        if (document.querySelector('.blood-flow-cue')?.getAttribute('data-phase') !== 'score') return null
+        const phase = document.querySelector('.blood-flow-cue')?.getAttribute('data-phase')
+        if (phase !== 'score' && phase !== 'exit') return null
         const payments = Array.from(document.querySelectorAll('.blood-flow-winner-payment'), el => ({
           scroll: el.scrollWidth, width: el.clientWidth, lines: el.children.length,
         }))
         return payments.length === count && payments.every(payment => payment.width > 0) ? payments : null
-      }, winnerCount)
+      }, winnerCount, { timeout: 20_000 })
       const sizes = await paymentFrame.jsonValue()
       for(const size of sizes){expect(size.scroll).toBeLessThanOrEqual(size.width);expect(size.lines).toBe(1)}
-      await page.screenshot({path:`${dir}/${prefix}-${scene}-payment.png`})
+      if (!process.env.CI) await page.screenshot({path:`${dir}/${prefix}-${scene}-payment.png`})
       await expect(page.locator('.blood-flow-cue')).toHaveCount(0, { timeout: 20_000 })
     }
     await page.getByRole('button',{name:'可胡画面',exact:true}).click()

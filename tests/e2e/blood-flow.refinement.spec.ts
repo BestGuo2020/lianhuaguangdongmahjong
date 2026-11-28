@@ -74,21 +74,24 @@ test('records source, winners and payments without mixing their seats', async ({
     if(scene.kind==='multi'){
       await expect(page.locator('.blood-flow-multi-intro')).toContainText('一炮多响')
     }
-    await page.screenshot({path:`${dir}/${scene.name}-source.png`})
+    if (!process.env.CI) await page.screenshot({path:`${dir}/${scene.name}-source.png`})
     const actors = await page.waitForFunction(count => {
       const seats = Array.from(document.querySelectorAll('[data-actor-seat]'), el => Number(el.getAttribute('data-actor-seat')))
       return seats.length === count ? seats.sort() : null
-    }, scene.winners.length)
+    }, scene.winners.length, { timeout: 20_000 })
     expect(await actors.jsonValue()).toEqual([...scene.winners].sort())
-    await page.screenshot({path:`${dir}/${scene.name}-actors.png`})
-    await expect(page.locator('[data-title-seat]')).toHaveCount(scene.winners.length)
-    await expect(page.locator('[data-actor-seat]')).toHaveCount(0)
-    await page.waitForFunction(()=>document.querySelector('.blood-flow-cue')?.getAttribute('data-phase')==='readable')
-    await page.screenshot({path:`${dir}/${scene.name}-titles.png`})
-    if(scene.winners.includes(0)) {
-      const ratio=await page.locator('[data-title-seat="0"]').evaluate(el=>{const r=el.getBoundingClientRect();return (r.y+r.height/2)/innerHeight})
-      expect(ratio).toBeGreaterThan(.66)
-    }
+    if (!process.env.CI) await page.screenshot({path:`${dir}/${scene.name}-actors.png`})
+    const titleFrame = await page.waitForFunction(count => {
+      if (document.querySelector('.blood-flow-cue')?.getAttribute('data-phase') !== 'readable') return null
+      const titles = Array.from(document.querySelectorAll('[data-title-seat]'), element => {
+        const { y, height } = element.getBoundingClientRect()
+        return { seat: Number(element.getAttribute('data-title-seat')), ratio: (y + height / 2) / innerHeight }
+      })
+      return titles.length === count && !document.querySelector('[data-actor-seat]') ? titles : null
+    }, scene.winners.length, { timeout: 20_000 })
+    const titles = await titleFrame.jsonValue()
+    if (scene.winners.includes(0)) expect(titles.find(title => title.seat === 0)?.ratio).toBeGreaterThan(.66)
+    if (!process.env.CI) await page.screenshot({path:`${dir}/${scene.name}-titles.png`})
     await page.waitForFunction(()=>(window as any).__scenePayments !== null)
     const payments=await page.evaluate(()=>(window as any).__scenePayments as {seat:number;amount:number}[])
     for(const winner of scene.winners) expect(payments.find(p=>p.seat===winner)?.amount).toBeGreaterThan(0)

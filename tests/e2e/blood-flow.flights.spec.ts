@@ -1,27 +1,30 @@
 import {expect,test} from '@playwright/test'
 test.setTimeout(60_000)
 for(const count of [12,24,40])test(`new win flies to its persistent level after ${count} earlier records`,async({page})=>{
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await page.goto(`/tests/e2e/fixtures/blood-flow.html?count=${count}&motionScale=4`)
   await expect(page.locator('.table-loading')).toHaveCount(0,{timeout:30_000})
+  await page.clock.pauseAt(new Date('2026-01-02T00:00:00Z'))
   await page.evaluate(()=>(window as any).__appendBloodFlowWin())
   const canvas=page.locator('canvas.mahjong-scene')
   const flights=()=>canvas.getAttribute('data-blood-flow-flights').then(s=>JSON.parse(s||'[]'))
+  await page.clock.runFor(64)
   await expect.poll(async()=>(await flights()).length).toBe(1)
   const first=(await flights())[0]
   expect(first.level).toBe(count/4);expect(first.column).toBe(0)
   expect(first.target.y).toBeCloseTo(.31+count/4*.47)
   expect(first.source).not.toEqual(first.target)
-  // Sample in the browser so another Playwright round trip cannot miss the in-flight frame.
-  const frame = await page.waitForFunction(previousProgress => {
-    const canvas = document.querySelector('canvas.mahjong-scene')
-    const [flight] = JSON.parse(canvas?.getAttribute('data-blood-flow-flights') || '[]')
-    const progress = flight?.current.progress
-    return progress > 0 && progress < 1 && progress !== previousProgress ? flight : null
-  }, first.current.progress, { timeout: 15_000 })
-  const next = await frame.jsonValue()
+  // Advance into the flight while the virtual clock isolates rendering from runner speed.
+  await page.clock.fastForward(1_800)
+  await page.clock.runFor(64)
+  const [next] = await flights()
+  expect(next.current.progress).toBeGreaterThan(0)
+  expect(next.current.progress).toBeLessThan(1)
   expect(next.current).not.toEqual(first.current)
   await page.screenshot({path:`test-results/blood-flow-flight-${count+1}.png`})
-  await expect.poll(async()=>(await flights()).length,{timeout:15_000}).toBe(0)
+  await page.clock.fastForward(20_000)
+  await page.clock.runFor(64)
+  await expect(canvas).toHaveAttribute('data-blood-flow-flights', '[]')
   await expect(page.locator('[data-pile-seat="0"]')).toContainText(`胡 ${count+1}次`)
   await page.evaluate(()=>(window as any).__restoreBloodFlow())
   await expect(canvas).toHaveAttribute('data-blood-flow-flights','[]')

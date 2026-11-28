@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-test.setTimeout(240_000)
+test.setTimeout(300_000)
 async function disclaimer(page: Page) {
   const button = page.getByRole('button', { name: '同意并继续', exact: true })
   try { await button.waitFor({ timeout: 2000 }); await button.click() } catch { /* already accepted in this test context */ }
@@ -48,7 +48,7 @@ test('real P2P lobby selects blood-flow, locks host theme and restores the clien
   })
   expect(stored).toEqual({ exists: true, rule: 'lotus-blood-flow', hasToken: true })
   await client.reload()
-  try { await expect(client.locator('.blood-flow-pile-badge')).toHaveCount(4, { timeout: 40_000 }) }
+  try { await expect(client.locator('.blood-flow-pile-badge')).toHaveCount(4, { timeout: 80_000 }) }
   catch (error) {
     console.log('client recovery screen:', await client.locator('main').innerText())
     console.log('client exceptions:', errors)

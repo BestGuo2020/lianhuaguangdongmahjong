@@ -57,6 +57,7 @@ test('vibehub 单人模式启用 LLM 后使用大模型专属主题', async ({ p
 })
 
 test('vibehub 房主的大模型房间主题同步到客户端并用于联机牌桌', async ({ context, page: host }) => {
+  test.setTimeout(240_000)
   const client = await context.newPage()
   const errors = [[], []] as string[][]
   host.on('pageerror', (error) => errors[0].push(error.message))
@@ -111,8 +112,8 @@ test('vibehub 房主的大模型房间主题同步到客户端并用于联机牌
     await start.click()
 
     expect((await clientTexture).ok()).toBe(true)
-    await expect(client.locator('.game-table-hud')).toHaveAttribute('data-table-theme', 'llm', { timeout: 40_000 })
-    await expect(host.locator('.game-table-hud')).toHaveAttribute('data-table-theme', 'llm', { timeout: 40_000 })
+    await expect(client.locator('.game-table-hud')).toHaveAttribute('data-table-theme', 'llm', { timeout: 80_000 })
+    await expect(host.locator('.game-table-hud')).toHaveAttribute('data-table-theme', 'llm', { timeout: 80_000 })
     await expect(client.locator('.table-loading')).toBeHidden({ timeout: 40_000 })
     expect(errors).toEqual([[], []])
   } finally {

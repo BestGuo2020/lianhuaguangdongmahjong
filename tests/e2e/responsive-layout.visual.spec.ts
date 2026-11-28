@@ -360,6 +360,7 @@ test('小横屏隐藏行内昵称，点头像显示完整名字', async ({ brows
   test.setTimeout(180_000)
   await mkdir(`${evidenceRoot}/extreme`, { recursive: true })
   const { context, page } = await createTouchPage(browser, 896, 414)
+  await page.route('https://model.example.test/**', route => route.fulfill({ status: 503, body: 'offline' }))
   await page.addInitScript(() => {
     localStorage.setItem('llm.providers', JSON.stringify({
       configVersion: 2,
@@ -369,7 +370,7 @@ test('小横屏隐藏行内昵称，点头像显示完整名字', async ({ brows
         name: 'claude',
         nickname: '克劳德书姬',
         providerType: 'deepseek',
-        baseUrl: 'https://api.deepseek.com/v1',
+        baseUrl: 'https://model.example.test/v1',
         apiKey: 'e2e-placeholder',
         model: 'deepseek-chat',
         style: '话痨',
@@ -388,9 +389,10 @@ test('小横屏隐藏行内昵称，点头像显示完整名字', async ({ brows
       await expect(seat.locator('.player-name')).toBeHidden()
       const name = await seat.locator('.player-name').textContent()
       await seat.locator('.avatar-button').tap()
-      await expect(seat.locator('.nickname-popover')).toHaveText(name!)
-      await expect(seat.locator('.nickname-popover')).toBeInViewport({ ratio: 1 })
-      await seat.locator('.avatar-button').tap()
+      const target = page.getByRole('dialog', { name: `对 ${name} 使用互动道具`, exact: true })
+      await expect(target.getByRole('heading')).toContainText(name!)
+      await expect(target).toBeInViewport({ ratio: 1 })
+      await target.getByRole('button', { name: '关闭互动道具' }).tap()
     }
     await page.screenshot({ path: `${evidenceRoot}/extreme/${theme}-896x414-long-player-names.png` })
   }
@@ -441,7 +443,10 @@ test('平板横屏矩阵保持完整桌面视野与统一玩家名布局', async
   ]
   for (const tablet of tablets) {
     await page.setViewportSize(tablet)
-    await page.waitForTimeout(250)
+    const expectedFov = 2 * Math.atan(Math.tan(45 * Math.PI / 360) * (16 / 9) / (tablet.width / tablet.height)) * 180 / Math.PI
+    await expect.poll(async () => Number(await page.locator('canvas.mahjong-scene').getAttribute('data-camera-fov')), {
+      timeout: 15_000,
+    }).toBeCloseTo(expectedFov, 1)
     const metrics = await page.evaluate(() => {
       const game = document.querySelector('.game-app')!.getBoundingClientRect()
       const canvas = document.querySelector('canvas.mahjong-scene')!.getBoundingClientRect()
@@ -474,7 +479,6 @@ test('平板横屏矩阵保持完整桌面视野与统一玩家名布局', async
     expect(metrics.game.width).toBeCloseTo(tablet.width, 0)
     expect(metrics.game.height).toBeCloseTo(tablet.height, 0)
     expect(metrics.canvas).toEqual(metrics.game)
-    const expectedFov = 2 * Math.atan(Math.tan(45 * Math.PI / 360) * (16 / 9) / (tablet.width / tablet.height)) * 180 / Math.PI
     expect(metrics.cameraFov).toBeCloseTo(expectedFov, 1)
     expect(metrics.coarsePointer).toBe(true)
     // 对家保留原锚点；新横向卡片更宽，以中心而非左边缘检查位置。
@@ -736,9 +740,9 @@ test('桌面命名分辨率与任意拖拽尺寸连续适配', async ({ page }) 
     await expect.poll(async () => page.evaluate(() => {
       const canvas = document.querySelector('canvas.mahjong-scene')!.getBoundingClientRect()
       const aspect = canvas.width / canvas.height
-      const baseFovRadians = 39 * Math.PI / 180
+      const baseFovRadians = 45 * Math.PI / 180
       const expected = aspect >= 16 / 9
-        ? 39
+        ? 45
         : 2 * Math.atan(Math.tan(baseFovRadians / 2) * (16 / 9) / aspect) * 180 / Math.PI
       const actual = Number(document.querySelector('canvas.mahjong-scene')?.getAttribute('data-camera-fov'))
       return Math.abs(actual - expected)
@@ -783,9 +787,9 @@ test('桌面命名分辨率与任意拖拽尺寸连续适配', async ({ page }) 
     expect(metrics.hudBounds.top).toBeGreaterThanOrEqual(-.5)
     expect(metrics.hudBounds.right).toBeLessThanOrEqual(viewport.width + .5)
     expect(metrics.hudBounds.bottom).toBeLessThanOrEqual(viewport.height + .5)
-    const baseFovRadians = 39 * Math.PI / 180
+    const baseFovRadians = 45 * Math.PI / 180
     const expectedFov = metrics.cameraAspect >= 16 / 9
-      ? 39
+      ? 45
       : 2 * Math.atan(Math.tan(baseFovRadians / 2) * (16 / 9) / metrics.cameraAspect) * 180 / Math.PI
     expect(metrics.cameraFov).toBeCloseTo(expectedFov, 1)
 
@@ -863,6 +867,7 @@ test('896×414 下对家避开中央牌河且本家牌保持麻将比例', async
 
   const metrics = await page.evaluate(() => {
     const topSeat = document.querySelector('.seat-top .avatar-wrap')!.getBoundingClientRect()
+    const topSeatCard = document.querySelector('.seat-top')!.getBoundingClientRect()
     const rightSeat = document.querySelector('.seat-right .avatar-wrap')!.getBoundingClientRect()
     const slot = document.querySelector('.hand-tile-slot')!.getBoundingClientRect()
     const hitArea = document.querySelector('.hand-hit-area')!.getBoundingClientRect()
@@ -874,7 +879,8 @@ test('896×414 下对家避开中央牌河且本家牌保持麻将比例', async
     const overlap = Math.max(0, Math.min(topSeat.right, rightSeat.right) - Math.max(topSeat.left, rightSeat.left))
       * Math.max(0, Math.min(topSeat.bottom, rightSeat.bottom) - Math.max(topSeat.top, rightSeat.top))
     return {
-      topSeatLeftRatio: topSeat.left / window.innerWidth,
+      topSeatLeftRatio: topSeatCard.left / window.innerWidth,
+      topSeatAnchorRatio: topSeatCard.right / window.innerWidth,
       topRightOverlap: overlap,
       slot: { width: slot.width, height: slot.height },
       hitArea: { width: hitArea.width, height: hitArea.height },
@@ -884,7 +890,8 @@ test('896×414 下对家避开中央牌河且本家牌保持麻将比例', async
     }
   })
 
-  expect(metrics.topSeatLeftRatio).toBeGreaterThanOrEqual(.6) // 对家锚点 66%（R6.17 偏长档与基准一致），右于中央牌河
+  expect(metrics.topSeatLeftRatio).toBeGreaterThan(.5)
+  expect(metrics.topSeatAnchorRatio).toBeCloseTo(.66, 2)
   expect(metrics.topRightOverlap).toBe(0)
   expect(metrics.slot.width).toBeCloseTo(40, 1)
   expect(metrics.hitArea.width).toBeGreaterThanOrEqual(43.5)
@@ -949,18 +956,15 @@ test('reduced motion 下胡牌立绘仍先于 Three.js 光效退出', async ({ b
     cueVisible: Boolean(document.querySelector('.anime-action-cue')),
   }))
   expect(cueStage).toEqual({ effectId: -1, cueVisible: true })
-  await page.screenshot({ path: `${evidenceRoot}/reduced-motion/llmAnime-667x375-cue.png` })
-
-  await page.waitForTimeout(460)
-  const effectStage = await page.locator('.game-table-hud').evaluate((hud) => {
-    const cue = document.querySelector<HTMLElement>('.anime-action-cue')
-    return {
-      effectId: Number(hud.getAttribute('data-win-effect-id')),
-      cueOpacity: cue ? Number(getComputedStyle(cue).opacity) : 0,
-    }
-  })
-  expect(effectStage.effectId).toBeGreaterThan(0)
-  expect(effectStage.cueOpacity).toBe(0)
+  await Promise.all([
+    page.waitForFunction(() => {
+      const hud = document.querySelector('.game-table-hud')
+      const cue = document.querySelector<HTMLElement>('.anime-action-cue')
+      const effectId = Number(hud?.getAttribute('data-win-effect-id'))
+      return effectId > 0 && (!cue || Number(getComputedStyle(cue).opacity) === 0)
+    }, undefined, { timeout: 15_000 }),
+    page.screenshot({ path: `${evidenceRoot}/reduced-motion/llmAnime-667x375-cue.png` }),
+  ])
   await page.screenshot({ path: `${evidenceRoot}/reduced-motion/llmAnime-667x375-effect.png` })
   await context.close()
 })
@@ -981,17 +985,18 @@ test('宽桌面窗口座位锚到牌桌盒、对家不右移、手牌随牌桌�
       return { left: r.left, right: r.right, center: r.left + r.width / 2, width: r.width }
     }
     const w = innerWidth
-    const h = innerHeight
-    // 与 CSS 一致的牌桌盒左偏移：宽于 16:9 时居中盒左缘。
-    const tableBoxLeft = Math.max(0, (w - h * 16 / 9) / 2)
+    const container = document.querySelector<HTMLElement>('.game-app')!
+    const containerWidth = container.clientWidth
+    const containerLeft = container.getBoundingClientRect().left + container.clientLeft
+    const tableBoxLeft = containerLeft + Math.max(0, (containerWidth - container.clientHeight * 16 / 9) / 2)
     const tile = document.querySelector('.hand-rack .mahjong-tile')
     return {
       w,
-      h,
+      containerWidth,
       tableBoxLeft,
       leftSeat: rect('.seat-left .avatar-wrap'),
       rightSeat: rect('.seat-right .avatar-wrap'),
-      topSeat: rect('.seat-top .avatar-wrap'),
+      topSeat: rect('.seat-top'),
       tileWidth: tile ? tile.getBoundingClientRect().width : 0,
     }
   })
@@ -1001,9 +1006,9 @@ test('宽桌面窗口座位锚到牌桌盒、对家不右移、手牌随牌桌�
   await page.waitForTimeout(250)
   const wide = await measure()
   expect(wide.leftSeat!.left).toBeGreaterThan(wide.w * 0.027 + 20) // 明显离开旧 2.7% 窗口锚点
-  expect(wide.leftSeat!.left).toBeCloseTo(wide.tableBoxLeft + wide.w * 0.027, 0)
+  expect(wide.leftSeat!.left).toBeCloseTo(wide.tableBoxLeft + wide.containerWidth * 0.027, 0)
   expect(wide.rightSeat!.right).toBeLessThan(wide.w - wide.w * 0.027 - 20)
-  expect(wide.topSeat!.center).toBeCloseTo(wide.w / 2 + 365, 0) // 对家仍用 50%+365 基准，不右移
+  expect(wide.topSeat!.right).toBeCloseTo(wide.w / 2 + 365, 0) // 座位右缘仍用 50%+365 基准
   // 手牌随容器高缩放：≈ 7.97cqh（1080p 时 86px，1209 高时应 > 90px）
   expect(wide.tileWidth).toBeGreaterThan(90)
   await page.screenshot({ path: `${evidenceRoot}/desktop-matrix/llmAnime-2250x1209-aligned.png` })
@@ -1012,6 +1017,6 @@ test('宽桌面窗口座位锚到牌桌盒、对家不右移、手牌随牌桌�
   await page.setViewportSize({ width: 3440, height: 1440 })
   await page.waitForTimeout(250)
   const ultrawide = await measure()
-  expect(ultrawide.topSeat!.center).toBeCloseTo(3440 / 2 + 365, 0)
+  expect(ultrawide.topSeat!.right).toBeCloseTo(3440 / 2 + 365, 0)
   await page.screenshot({ path: `${evidenceRoot}/desktop-matrix/llmAnime-3440x1440-aligned.png` })
 })

@@ -65,6 +65,7 @@ function onPortraitError(event: Event) {
   <div
     class="anime-action-cue"
     :class="[`action-from-${position}`, `anime-action-${action.key}`]"
+    :data-progress="progress"
     role="status"
     aria-live="polite"
     :aria-label="action.label"
@@ -211,7 +212,15 @@ function onPortraitError(event: Event) {
 }
 @media (prefers-reduced-motion: reduce) {
   .anime-action-cue { animation: anime-action-fade .16s ease-out backwards; }
+  .anime-action-cue:not([data-progress]):is(.anime-action-hu, .anime-action-zimo, .anime-action-qiangganghu) {
+    animation: anime-win-cue-reduced 450ms linear both !important;
+  }
   .anime-action-burst { display: none; }
 }
 @keyframes anime-action-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes anime-win-cue-reduced {
+  from { opacity: 0; }
+  20%, 90% { opacity: 1; }
+  to { opacity: 0; }
+}
 </style>
