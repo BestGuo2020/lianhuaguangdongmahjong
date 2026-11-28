@@ -36,8 +36,10 @@ for (const theme of ['jade', 'rosewood', 'happyMahjong', 'llm', 'llmAnime']) {
       // Clearing the transient text must not cut off the 2.2s weather animation.
       await page.evaluate(() => (window as any).__setTableActionCueLab(null))
       await expect(canvas).toHaveAttribute('data-kong-weather', JSON.stringify([{ seat: 2, kind }]))
-      await page.clock.runFor(350)
-      await page.screenshot({ path: `test-results/kong-weather/${theme}-${type}.png` })
+      if (!process.env.CI) {
+        await page.clock.runFor(350)
+        await page.screenshot({ path: `test-results/kong-weather/${theme}-${type}.png` })
+      }
       await page.clock.fastForward(2500)
       await expect(canvas).toHaveAttribute('data-kong-weather', '[]', { timeout: 5000 })
       played.set(file, (played.get(file) ?? 0) + 1)

@@ -20,7 +20,7 @@ test('restarts from the lobby after leaving an unfinished east match', async ({p
   })
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
-  await page.goto('/')
+  await page.goto(process.env.CI ? '/?pr=0.5' : '/')
   await page.getByRole('button', {name:/玩法 莲花广麻/}).click()
   await page.getByRole('button', {name:/莲花麻将·血流/}).click()
   await page.getByRole('button', {name:'确定',exact:true}).click()

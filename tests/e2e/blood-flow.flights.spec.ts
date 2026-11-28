@@ -21,7 +21,7 @@ for(const count of [12,24,40])test(`new win flies to its persistent level after 
   expect(next.current.progress).toBeGreaterThan(0)
   expect(next.current.progress).toBeLessThan(1)
   expect(next.current).not.toEqual(first.current)
-  await page.screenshot({path:`test-results/blood-flow-flight-${count+1}.png`})
+  if (!process.env.CI) await page.screenshot({path:`test-results/blood-flow-flight-${count+1}.png`})
   await page.clock.fastForward(20_000)
   await page.clock.runFor(64)
   await expect(canvas).toHaveAttribute('data-blood-flow-flights', '[]')

@@ -42,7 +42,7 @@ test('three winners have separate 3D effects that survive subsequent table rebui
   await page.evaluate(() => (window as any).__appendBloodFlowWin()) // forces the ordinary tile mesh rebuild
   await page.clock.runFor(64)
   await expect(canvas).toHaveAttribute('data-blood-flow-effects', '3')
-  await page.screenshot({ path: 'test-results/blood-flow-three-win-effects.png' })
+  if (!process.env.CI) await page.screenshot({ path: 'test-results/blood-flow-three-win-effects.png' })
   // Let the multi-win cue and then the queued single-win cue expire.
   await page.clock.fastForward(10_000)
   await page.clock.runFor(64)
