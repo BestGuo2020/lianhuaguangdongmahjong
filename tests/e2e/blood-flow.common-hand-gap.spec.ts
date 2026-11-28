@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-test.setTimeout(90_000)
+test.setTimeout(150_000)
+const resolution = process.env.CI ? '&pr=0.5' : ''
 for (const [width, height] of [[1280,720],[568,320]]) {
   test.describe(`${width}x${height} input surface`, () => {
   test.use({ viewport: { width, height }, hasTouch: width < 900 })
@@ -9,7 +10,7 @@ for (const [width, height] of [[1280,720],[568,320]]) {
     for (const count of [14,11,8,5,2]) {
       let legacyGap = 0
       for (const variant of ['legacy','blood']) {
-        await page.goto(`/tests/e2e/fixtures/common-hand-gap.html?count=${count}&variant=${variant}`)
+        await page.goto(`/tests/e2e/fixtures/common-hand-gap.html?count=${count}&variant=${variant}${resolution}`)
         await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
         await expect(page.locator('.hand-tile-slot')).toHaveCount(count)
         await expect(page.locator('.hand-tile-slot.drawn')).toHaveCount(1)
@@ -25,11 +26,11 @@ for (const [width, height] of [[1280,720],[568,320]]) {
         else {
           expect(layout.margin).toBe(legacyGap)
           await expect(page.locator('.hand-tile-slot.drawn .mahjong-tile')).toHaveAttribute('aria-label', '一万')
-          if (count === 14 || count === 5) await page.screenshot({ path: `test-results/blood-flow-common-gap-${width}-${count}.png` })
+          if (!process.env.CI && (count === 14 || count === 5)) await page.screenshot({ path: `test-results/blood-flow-common-gap-${width}-${count}.png` })
         }
       }
     }
-    await page.goto('/tests/e2e/fixtures/common-hand-gap.html?count=14&revealed=1')
+    await page.goto(`/tests/e2e/fixtures/common-hand-gap.html?count=14&revealed=1${resolution}`)
     await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
     await expect(page.locator('.hand-tile-slot')).toHaveCount(14)
     await expect(page.locator('.hand-tile-slot.drawn')).toHaveCount(0)

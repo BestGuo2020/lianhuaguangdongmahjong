@@ -73,11 +73,17 @@ test('a locked hand keeps its ready hint on its own turn and only marks the draw
 test.describe('touch layout',()=>{
   test.use({viewport:{width:844,height:390},hasTouch:true})
   test('paced peng leaves time to arrange, and a repeated view preserves a tap selection',async({page})=>{
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
     await page.goto('/tests/e2e/fixtures/blood-flow-claims.html?paced=1')
     await expect(page.locator('.waiting-tip')).toHaveCount(0)
-    await page.getByRole('button',{name:'碰',exact:true}).tap()
+    const peng = page.getByRole('button', { name: '碰', exact: true })
+    await expect(peng).toBeVisible()
+    const box = (await peng.boundingBox())!
+    await page.clock.pauseAt(new Date('2026-01-02T00:00:00Z'))
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
     const tile=page.locator('.hand-tile-slot .mahjong-tile').first()
     await expect(tile).toBeDisabled()
+    await page.clock.resume()
     await expect(tile).toBeEnabled()
     await expect(page.locator('.hand-tile-slot')).toHaveCount(11)
     await expect(page.locator('.waiting-tip')).toHaveCount(0)
