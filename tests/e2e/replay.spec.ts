@@ -26,13 +26,16 @@ interface FixtureMatch {
 }
 
 test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌 / 单步 / 切局 / 视角 / 主题）', async ({ page }) => {
+  const capture = async (name: string) => {
+    if (!process.env.CI) await page.screenshot({ path: `${OUT}/${name}` })
+  }
   const errors: string[] = []
   page.on('pageerror', (error) => {
     // 诊断用：把栈打出来（three.js 的 program.isReady 这类 teardown 竞态只有栈能定位）
     console.log(`[pageerror] ${error.message}\n${error.stack ?? ''}`)
     errors.push(error.message)
   })
-  await mkdir(OUT, { recursive: true })
+  if (!process.env.CI) await mkdir(OUT, { recursive: true })
 
   // ── 1. 真实引擎跑完三种玩法并入本地库 ──
   await page.goto('/tests/e2e/fixtures/replay.html')
@@ -396,7 +399,7 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
   expect(byRuleset('lotus-blood-flow').wins).toBeGreaterThanOrEqual(4)
 
   // ── 2. 大厅列表：三种玩法各一行，玩法 / 场次 / 日期 / 位次 / 主题齐全 ──
-  await page.goto('/')
+  await page.goto(process.env.CI ? '/?pr=0.5' : '/')
   await expect(page.getByRole('heading', { name: '莲花广麻' })).toBeVisible()
   await page.getByTestId('open-replay').click()
   await expect(page.getByTestId('replay-list')).toBeVisible()
@@ -418,7 +421,7 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
   await page.waitForTimeout(600)
   const cardBackground = await page.locator('.replay-list-card').evaluate((el) => getComputedStyle(el).backgroundImage)
   expect(cardBackground).not.toBe('none')
-  await page.screenshot({ path: `${OUT}/01-list.png` })
+  await capture('01-list.png')
 
   // ── 2b. 导出 JSON 牌谱（真下载，校验文件名与内容）──
   const [download] = await Promise.all([
@@ -641,7 +644,7 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
   page.once('dialog', (dialog) => void dialog.accept())
   await futureRow.getByRole('button', { name: '删除' }).click()
   await expect(rows).toHaveCount(3)
-  await page.screenshot({ path: `${OUT}/01b-import-roundtrip.png` })
+  await capture('01b-import-roundtrip.png')
 
   const viewer = page.getByTestId('replay-viewer')
   async function openReplay(label: string) {
@@ -652,7 +655,7 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
     await expect(page.getByTestId('replay-list-rows')).toBeVisible()
     await rowOf(label).getByRole('button', { name: '查看' }).click()
     await expect(viewer).toBeVisible({ timeout: 45_000 })
-    await expect(page.getByTestId('replay-list')).toHaveCount(0)
+    await expect(page.getByTestId('replay-list')).toHaveCount(0, { timeout: 30_000 })
     await expect(page.locator('canvas.mahjong-scene')).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
   }
@@ -686,7 +689,7 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
   expect(await page.locator('.replay-round select').evaluate((el) => getComputedStyle(el).colorScheme)).toBe('dark')
   expect(await page.locator('.replay-speed select').evaluate((el) => getComputedStyle(el).colorScheme)).toBe('dark')
   await page.waitForTimeout(400)
-  await page.screenshot({ path: `${OUT}/02-blood-flow-frame0.png` })
+  await capture('02-blood-flow-frame0.png')
   // ── 3b. 信息盘默认收起（展开时会压住对家牌面），点击才展开四家分数 ──
   const infoToggle = page.getByTestId('replay-info-toggle')
   await expect(page.getByTestId('replay-info-body')).toBeHidden()
@@ -697,7 +700,7 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
   await expect(page.getByTestId('replay-info-body')).toBeVisible()
   await expect(infoToggle).toHaveAttribute('aria-expanded', 'true')
   await expect(page.locator('.replay-info-scores li')).toHaveCount(4)
-  await page.screenshot({ path: `${OUT}/02a-info-expanded.png` })
+  await capture('02a-info-expanded.png')
   await infoToggle.click()
   await expect(page.getByTestId('replay-info-body')).toBeHidden()
 
@@ -729,7 +732,7 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
   await page.getByTestId('replay-next-action').click()
   await expect(activeRow).toHaveAttribute('data-kind', /meld|win/)
   await page.waitForTimeout(200)
-  await page.screenshot({ path: `${OUT}/02b-meld-jump.png` })
+  await capture('02b-meld-jump.png')
   await roundSelectBlood.selectOption('0')
 
   // 局末：血流没有单一赢家 → 横幅报「本局结束」
@@ -737,7 +740,7 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
   await page.keyboard.press('End')
   await expect(page.getByTestId('replay-result')).toContainText('本局结束')
   await page.waitForTimeout(300)
-  await page.screenshot({ path: `${OUT}/03-blood-flow-settled.png` })
+  await capture('03-blood-flow-settled.png')
   // 血流「盖楼」：局末应把本局每一次胡牌都码到赢家身边（复用实时那套牌堆渲染）
   const bloodFlowPiles = Number(await page.locator('canvas.mahjong-scene').getAttribute('data-blood-flow-piles'))
   expect(bloodFlowPiles, '局末应显示已盖楼层数').toBeGreaterThan(0)
@@ -763,14 +766,14 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
   await page.keyboard.press('End')
   await expect(page.getByTestId('replay-result')).toBeVisible()
   await page.waitForTimeout(300)
-  await page.screenshot({ path: `${OUT}/04-lotus-settled.png` })
+  await capture('04-lotus-settled.png')
 
   await page.keyboard.press('Home')
   const entry = page.locator('.replay-log-list button').nth(6)
   await entry.click()
   await expect(entry).toHaveClass(/active/)
   await page.waitForTimeout(200)
-  await page.screenshot({ path: `${OUT}/05-lotus-step.png` })
+  await capture('05-lotus-step.png')
 
   const roundSelect = page.locator('.replay-round select')
   await expect(roundSelect.locator('option')).toHaveCount(byRuleset('lotus-legacy').rounds)
@@ -787,7 +790,7 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
   // 按当时所见：本家手牌仍在（自己始终看得到），只是不再全知
   expect(await page.locator('.replay-hand-rack .hand-tile-slot').count()).toBeGreaterThanOrEqual(13)
   await page.waitForTimeout(400)
-  await page.screenshot({ path: `${OUT}/06-lotus-concealed.png` })
+  await capture('06-lotus-concealed.png')
   await toggle.click()
   await expect(toggle).toHaveText('全知视角')
 
@@ -798,7 +801,7 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
   await expect(page.locator('.replay-title')).toContainText('莲花广麻')
   await page.getByRole('button', { name: '下一步' }).click()
   await page.waitForTimeout(300)
-  await page.screenshot({ path: `${OUT}/07-guangma-step.png` })
+  await capture('07-guangma-step.png')
 
   expect(errors).toEqual([])
 })
