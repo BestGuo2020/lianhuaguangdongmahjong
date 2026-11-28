@@ -319,8 +319,9 @@ onBeforeUnmount(() => {
 const flipOpen = ref(false)
 // 每局翻精牌变化时复位折叠状态，避免跨局残留展开。
 watch(() => props.flipTile, () => { flipOpen.value = false })
-const touchStarts = new Map<number, { index: number; x: number; y: number; startedAt: number }>()
+const touchStarts = new Map<number, { index: number; x: number; y: number; startedAt: number; onTile: boolean }>()
 let lastTouchTap = { index: -1, time: 0 }
+let lastPointerTap: { index: number; pointerId: number; handledAt: number } | null = null
 let suppressTileClickUntil = 0
 
 const roundResultPresentation = computed(() => props.result ? resolveRoundResultPresentation(props.result) : null)
@@ -475,7 +476,10 @@ function clearDesktopWaits() {
 
 function beginTileGesture(index: number, event: PointerEvent) {
   if (!['touch', 'pen'].includes(event.pointerType)) return
-  touchStarts.set(event.pointerId, { index, x: event.clientX, y: event.clientY, startedAt: performance.now() })
+  touchStarts.set(event.pointerId, {
+    index, x: event.clientX, y: event.clientY, startedAt: event.timeStamp,
+    onTile: event.target instanceof Element && Boolean(event.target.closest('.mahjong-tile')),
+  })
   ;(event.currentTarget as HTMLElement)?.setPointerCapture?.(event.pointerId)
 }
 
@@ -485,12 +489,19 @@ function finishTileGesture(index: number, event: PointerEvent) {
   if (!start || start.index !== index || !props.isUserTurn) return
   const deltaX = event.clientX - start.x
   const upwardDistance = -(event.clientY - start.y)
-  if (upwardDistance >= 28 && upwardDistance > Math.abs(deltaX) * 1.15 && performance.now() - start.startedAt < 700) {
+  const duration = event.timeStamp - start.startedAt
+  if (upwardDistance >= 28 && upwardDistance > Math.abs(deltaX) * 1.15 && duration < 700) {
     suppressTileClickUntil = performance.now() + 500
     lastTouchTap = { index: -1, time: 0 }
     hoveredDiscard.value = null
     waitsOpen.value = false
     if (!props.bloodFlow?.seats[props.user.seat].locked || index === props.user.drawnTileIndex) emit('discard', index)
+    return
+  }
+  if (start.onTile && Math.hypot(deltaX, upwardDistance) <= 12) {
+    // 触屏抬起即可确认，兼容 click 可能要到下一帧才会派发。
+    lastPointerTap = { index, pointerId: event.pointerId, handledAt: performance.now() }
+    handleTileActivation(index, event)
   }
 }
 
@@ -503,6 +514,15 @@ function handleTileActivation(index: number, event?: PointerEvent) {
   if (props.bloodFlow?.seats[props.user.seat].locked && index !== props.user.drawnTileIndex) return
   const now = performance.now()
   if (now < suppressTileClickUntil) return
+  if (event?.type === 'click' && lastPointerTap?.index === index && now - lastPointerTap.handledAt < 500) {
+    const samePointer = event.pointerId === lastPointerTap.pointerId &&
+      (event.pointerType === 'touch' || event.pointerType === 'pen')
+    const legacyTouchClick = !event.pointerType && event.detail > 0 && !usesFinePointer()
+    if (samePointer || legacyTouchClick) {
+      lastPointerTap = null
+      return
+    }
+  }
   const isTouch = event?.pointerType === 'touch' || event?.pointerType === 'pen' || !usesFinePointer()
   if (!isTouch) {
     hoveredDiscard.value = null
@@ -510,13 +530,14 @@ function handleTileActivation(index: number, event?: PointerEvent) {
     emit('discard', index)
     return
   }
-  if (lastTouchTap.index === index && now - lastTouchTap.time <= 360) {
+  const tapTime = event?.timeStamp ?? now
+  if (lastTouchTap.index === index && tapTime - lastTouchTap.time <= 360) {
     lastTouchTap = { index: -1, time: 0 }
     waitsOpen.value = false
     emit('discard', index)
     return
   }
-  lastTouchTap = { index, time: now }
+  lastTouchTap = { index, time: tapTime }
   emit('selectTile', index)
 }
 

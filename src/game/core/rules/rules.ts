@@ -1,12 +1,14 @@
 import { TILE_TYPES, isHorseForSeat, type HorseSeat } from './tiles'
 import type { GamePlayer, Meld, ScoreDelta, TileType } from '../contracts/types'
-import { consumeTile, countTiles, firstRemainingTile, matchingCount } from '../../shared/rules/tileTools'
+import { matchingCount } from '../../shared/rules/tileTools'
 import type { RuleSet, ScoreHandOptions, ScoreHandResult } from './ruleset'
 
 export { matchingCount }
 
 const STANDARD_TILES = TILE_TYPES.filter((tile) => tile !== 'white' && tile !== 'red')
-const WINNING_DRAW_TILES: TileType[] = [...STANDARD_TILES, 'white']
+const STANDARD_TILE_INDEX = new Map(STANDARD_TILES.map((tile, index) => [tile, index]))
+const SUIT_SIZE = 9
+const SUITED_TILE_COUNT = 3 * SUIT_SIZE
 export const BASE_SCORE = 100
 
 export function applyKongScore(players: GamePlayer[], kongPlayerIndex: number, type: 'discard' | 'concealed' | 'added', fromIndex: number | null = null) {
@@ -47,72 +49,90 @@ export function applyWinScore(
   return totalWon
 }
 
-function canMakeMelds(counts: Map<TileType, number>, jokers: number, needed: number, memo = new Map<string, boolean>()) {
-  const signature = `${needed}|${jokers}|${STANDARD_TILES.map((tile) => counts.get(tile) || 0).join('')}`
-  if (memo.has(signature)) return memo.get(signature)
-
-  const tile = firstRemainingTile(counts, STANDARD_TILES)
-  if (!tile) {
-    const result = jokers === needed * 3
-    memo.set(signature, result)
-    return result
-  }
+function canMakeMelds(counts: Uint8Array, jokers: number, needed: number, first = 0): boolean {
+  while (first < counts.length && counts[first] === 0) first++
+  if (first === counts.length) return jokers === needed * 3
   if (needed <= 0) return false
 
-  const amount = counts.get(tile) || 0
-  const tripletReal = Math.min(3, amount)
+  const tripletReal = Math.min(3, counts[first])
   if (3 - tripletReal <= jokers) {
-    if (canMakeMelds(consumeTile(counts, tile, tripletReal), jokers - (3 - tripletReal), needed - 1, memo)) {
-      memo.set(signature, true)
-      return true
-    }
+    counts[first] -= tripletReal
+    const matches = canMakeMelds(counts, jokers - (3 - tripletReal), needed - 1, first)
+    counts[first] += tripletReal
+    if (matches) return true
   }
 
-  const match = /^([mps])([1-9])$/.exec(tile)
-  if (match) {
-    const rank = Number(match[2])
-    const firstRank = Math.max(1, rank - 2)
-    const lastRank = Math.min(7, rank)
-    for (let start = firstRank; start <= lastRank; start += 1) {
-      const sequence = Array.from({ length: 3 }, (_, index) => `${match[1]}${start + index}` as TileType)
-      let missing = 0
-      let next = new Map(counts)
-      sequence.forEach((item) => {
-        if ((next.get(item) || 0) > 0) next = consumeTile(next, item, 1)
-        else missing += 1
-      })
-      if (missing <= jokers && canMakeMelds(next, jokers - missing, needed - 1, memo)) {
-        memo.set(signature, true)
-        return true
-      }
+  if (first >= SUITED_TILE_COUNT) return false
+  const suitStart = first - first % SUIT_SIZE
+  for (let start = Math.max(suitStart, first - 2); start <= Math.min(first, suitStart + SUIT_SIZE - 3); start++) {
+    const a = Math.min(1, counts[start])
+    const b = Math.min(1, counts[start + 1])
+    const c = Math.min(1, counts[start + 2])
+    const missing = 3 - a - b - c
+    if (missing > jokers) continue
+    counts[start] -= a
+    counts[start + 1] -= b
+    counts[start + 2] -= c
+    const matches = canMakeMelds(counts, jokers - missing, needed - 1, first)
+    counts[start] += a
+    counts[start + 1] += b
+    counts[start + 2] += c
+    if (matches) return true
+  }
+  return false
+}
+
+function countHand(tiles: TileType[]) {
+  const counts = new Uint8Array(STANDARD_TILES.length)
+  let size = 0
+  let jokers = 0
+  for (const tile of tiles) {
+    if (tile === 'red') continue
+    size++
+    if (tile === 'white') jokers++
+    else {
+      const index = STANDARD_TILE_INDEX.get(tile)
+      if (index !== undefined) counts[index]++
     }
   }
+  return { counts, size, jokers }
+}
 
-  memo.set(signature, false)
+function canCompleteHand(counts: Uint8Array, jokers: number, neededMelds: number) {
+  if (jokers >= 2 && canMakeMelds(counts, jokers - 2, neededMelds)) return true
+
+  const minNaturals = Math.max(1, 2 - jokers)
+  for (let index = 0; index < counts.length; index++) {
+    for (let naturals = Math.min(2, counts[index]); naturals >= minNaturals; naturals--) {
+      counts[index] -= naturals
+      const matches = canMakeMelds(counts, jokers - (2 - naturals), neededMelds)
+      counts[index] += naturals
+      if (matches) return true
+    }
+  }
   return false
 }
 
 export function isWinningHand(tiles: TileType[], exposedMeldCount = 0) {
-  const redFiltered = tiles.filter((tile) => tile !== 'red')
+  const { counts, size, jokers } = countHand(tiles)
   const neededMelds = 4 - exposedMeldCount
-  if (redFiltered.length !== neededMelds * 3 + 2) return false
-
-  const jokers = redFiltered.filter((tile) => tile === 'white').length
-  const naturals = redFiltered.filter((tile) => tile !== 'white')
-  const counts = countTiles(naturals)
-
-  if (jokers >= 2 && canMakeMelds(counts, jokers - 2, neededMelds)) return true
-
-  for (const tile of STANDARD_TILES) {
-    const amount = counts.get(tile) || 0
-    if (amount >= 2 && canMakeMelds(consumeTile(counts, tile, 2), jokers, neededMelds)) return true
-    if (amount >= 1 && jokers >= 1 && canMakeMelds(consumeTile(counts, tile, 1), jokers - 1, neededMelds)) return true
-  }
-  return false
+  return size === neededMelds * 3 + 2 && canCompleteHand(counts, jokers, neededMelds)
 }
 
 export function waitingTiles(tiles: TileType[], exposedMeldCount = 0) {
-  return WINNING_DRAW_TILES.filter((tile) => isWinningHand([...tiles, tile], exposedMeldCount))
+  const { counts, size, jokers } = countHand(tiles)
+  const neededMelds = 4 - exposedMeldCount
+  if (size !== neededMelds * 3 + 1) return []
+
+  // 每个候选只增减一个计数，递归返回时也恢复计数，供下一张候选复用。
+  const waits: TileType[] = []
+  for (let index = 0; index < counts.length; index++) {
+    counts[index]++
+    if (canCompleteHand(counts, jokers, neededMelds)) waits.push(STANDARD_TILES[index])
+    counts[index]--
+  }
+  if (canCompleteHand(counts, jokers + 1, neededMelds)) waits.push('white')
+  return waits
 }
 
 export function concealedKongs(tiles: TileType[]) {
