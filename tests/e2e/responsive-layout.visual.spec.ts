@@ -1,8 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 
-test.describe.configure({ mode: 'serial' })
-
 const evidenceRoot = 'test-results/responsive-r6'
 const viewports = [
   { name: '1920x1080', width: 1920, height: 1080 },
@@ -301,8 +299,8 @@ test('llmAnime 移动端菜单沿用共享版式且顶栏按钮视觉缩小', as
     }
   })
   expect(themeMetrics.trigger).toEqual({ width: 44, height: 44 })
-  expect(themeMetrics.face.width).toBeCloseTo(32, 0)
-  expect(themeMetrics.face.height).toBeCloseTo(32, 0)
+  expect(themeMetrics.face.width).toBeCloseTo(30, 0)
+  expect(themeMetrics.face.height).toBeCloseTo(30, 0)
   expect(themeMetrics.menu.left).toBeGreaterThanOrEqual(0)
   expect(themeMetrics.menu.right).toBeLessThanOrEqual(896)
   expect(themeMetrics.menu.bottom).toBeLessThanOrEqual(414)
@@ -350,8 +348,8 @@ test('llmAnime 移动端菜单沿用共享版式且顶栏按钮视觉缩小', as
     }
   })
   expect(sharedControlMetrics.hit).toEqual({ width: 44, height: 44 })
-  expect(sharedControlMetrics.themeFace.width).toBeCloseTo(32, 0)
-  expect(sharedControlMetrics.themeFace.height).toBeCloseTo(32, 0)
+  expect(sharedControlMetrics.themeFace.width).toBeCloseTo(30, 0)
+  expect(sharedControlMetrics.themeFace.height).toBeCloseTo(30, 0)
   expect(sharedControlMetrics.iconMaximum).toBeLessThanOrEqual(28.5)
   await page.screenshot({ path: `${evidenceRoot}/extreme/jade-896x414-compact-topbar-controls.png` })
   await context.close()

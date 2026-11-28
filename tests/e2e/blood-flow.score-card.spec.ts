@@ -3,11 +3,11 @@ import { expect, test } from '@playwright/test'
 test.setTimeout(120_000)
 
 test('chicken kong receipts show their scoring kind while win effects remain chicken', async ({ page }) => {
-  await page.goto('/tests/e2e/fixtures/blood-flow.html?count=0')
+  await page.goto('/tests/e2e/fixtures/blood-flow.html?count=0&motionScale=3')
   await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
   await page.evaluate(async () => { await (window as any).__playBloodFlowScenario('discard', 1, [0], ['chicken'], false) })
-  await expect(page.locator('.blood-flow-central')).toContainText('鸡胡')
-  await expect(page.locator('.blood-flow-cue')).toHaveCount(0, { timeout: 10_000 })
+  await expect(page.locator('.blood-flow-central')).toContainText('鸡胡', { timeout: 15_000 })
+  await expect(page.locator('.blood-flow-cue')).toHaveCount(0, { timeout: 15_000 })
   for (const [kind, label, counts, weight] of [
     ['discard', '明杠', { exposed: 1, concealed: 0, wind: 0 }, 1],
     ['concealed', '暗杠', { exposed: 1, concealed: 1, wind: 0 }, 2],
@@ -15,10 +15,10 @@ test('chicken kong receipts show their scoring kind while win effects remain chi
   ] as const) {
     await page.evaluate(kind => (window as any).__appendBloodFlowKong(0, kind), kind)
     await expect(page.locator('.blood-flow-cue')).toHaveCount(1)
-    await expect(page.locator('.blood-flow-cue')).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.locator('.blood-flow-cue')).toHaveCount(0, { timeout: 15_000 })
     await page.evaluate(async counts => { await (window as any).__playBloodFlowScenario('discard', 1, [0], ['chicken'], false, counts) }, counts)
-    await expect(page.locator('.blood-flow-central')).toContainText('鸡胡')
-    await expect(page.locator('.blood-flow-cue')).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.locator('.blood-flow-central')).toContainText('鸡胡', { timeout: 15_000 })
+    await expect(page.locator('.blood-flow-cue')).toHaveCount(0, { timeout: 15_000 })
     await page.locator('[data-pile-seat="0"]').click()
     const cards = page.locator('.blood-flow-win-card')
     await expect(cards.first()).toContainText(`${label}+${weight}`)

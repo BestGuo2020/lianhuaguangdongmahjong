@@ -2,7 +2,11 @@ import { expect, test } from '@playwright/test'
 
 test.setTimeout(180_000)
 test('SDK-shaped two-human two-AI room completes an east match with actual authority worker and committed reshuffles', async ({ page }) => {
-  await page.goto('/')
+  await page.route('**/blood-flow-room-fixture', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><title>Blood Flow room fixture</title>',
+  }))
+  await page.goto('/blood-flow-room-fixture')
   await page.evaluate(async () => {
     const { createBloodFlowRoom } = await import('/src/game/online/vibe/bloodFlowRoom.ts')
     const { buildRingWall } = await import('/src/game/variants/lotus/lotusWall.ts')
@@ -66,8 +70,12 @@ test('SDK-shaped two-human two-AI room completes an east match with actual autho
       }
     }, 10)
   })
-  await expect.poll(() => page.evaluate(() => (window as any).__bloodFlowRoomEvidence), { timeout: 150_000, intervals: [1000] }).toMatchObject({ done: true, errors: [] })
+  await expect.poll(() => page.evaluate(() => {
+    const evidence = (window as any).__bloodFlowRoomEvidence
+    return evidence.done || evidence.errors.length > 0
+  }), { timeout: 150_000, intervals: [1000] }).toBe(true)
   const evidence = await page.evaluate(() => (window as any).__bloodFlowRoomEvidence)
+  expect(evidence).toMatchObject({ done: true, errors: [] })
   expect(evidence.rounds).toEqual([1, 2, 3, 4])
   expect(evidence.scores[0]).toEqual(evidence.scores[1])
   expect(evidence.batchIds[0]).toEqual(evidence.batchIds[1])

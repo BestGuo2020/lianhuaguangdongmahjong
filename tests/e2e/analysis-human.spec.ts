@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { stubTableRenderer } from './fixtures/analysis-app'
 
 // 人类座位的分析记录（§10.6、§10.1、§3.4）：
 // 1. 真人对局提交的是 send()，与机器人分支不同 —— 人类自己的命令必须进记录，且带窗口归属与窗口类型；
@@ -27,6 +28,7 @@ test('人类座位的命令进复现记录，且记录与权威不一致时复�
     } as typeof Worker
   })
 
+  await stubTableRenderer(page)
   await page.goto('/?bloodFlow=1')
   await page.getByRole('radio', { name: /单机对战/ }).click()
   await page.getByRole('button', { name: /玩法 莲花广麻/ }).click()

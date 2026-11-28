@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { shortenGameTimers } from './fixtures/shorten-game-timers'
+import { shortenGameTimers, stubTableRenderer } from './fixtures/analysis-app'
 
 // 莲花广麻 P0+P1 分析记录（约定 §9 的 DoD；P1 见方案 §4）。
 //
@@ -19,9 +19,6 @@ import { shortenGameTimers } from './fixtures/shorten-game-timers'
 //      那一行，以及 `rulesetId` 按 `selectedRule` 取值（不是硬编码血流）；
 //   ⑥ 负向：开关关掉走同一流程 → 库里零新增（那一行"既接上了、又听开关"两头都锁住）。
 test.setTimeout(300_000)
-
-// 串行：探针用例之间共享同一个分析库（IndexedDB），并行会互相污染"开关关掉零写入"这类计数。
-test.describe.configure({ mode: 'serial' })
 
 /** P1 的确定性重跑需要固定的牌墙与骰子 ⇒ 整场都钉死在这个 seed 上。 */
 const SEED = 20_260_921
@@ -259,6 +256,7 @@ const ROUNDS_TO_FLUSH = 3
 
 /** 真实 App 路径：从大厅开一场「莲花广麻」东风场。 */
 async function openLotusClassicMatch(page: Page): Promise<void> {
+  await stubTableRenderer(page)
   await page.goto('/')
   await page.getByRole('radio', { name: /单机对战/ }).click()
   await page.getByRole('button', { name: /玩法 莲花广麻/ }).click()
@@ -377,7 +375,8 @@ function settlementLocators(page: Page) {
     .locator('.settlement-footer .result-actions button')
     .filter({ hasText: '继续' })
     .first()
-  return { roundPanel, finalPanel, continueButton }
+  const showRanking = roundPanel.getByRole('button', { name: '查看最终排名', exact: true })
+  return { roundPanel, finalPanel, continueButton, showRanking }
 }
 
 interface AdvanceResult { rounds: number; clicks: number; finished: boolean; flushed: boolean; elapsedMs: number }
@@ -398,7 +397,7 @@ async function advanceMatch(
   flushProbe?: () => Promise<boolean>,
 ): Promise<AdvanceResult> {
   const startedAt = Date.now()
-  const { roundPanel, finalPanel, continueButton } = settlementLocators(page)
+  const { roundPanel, finalPanel, continueButton, showRanking } = settlementLocators(page)
   let rounds = 0
   let clicks = 0
   let finished = false
@@ -414,6 +413,10 @@ async function advanceMatch(
     if (shouldStop({ rounds, finished, flushed })) break
     if (await roundPanel.isVisible().catch(() => false)) {
       if (!panelCounted) { panelCounted = true; rounds += 1 }
+      if (await showRanking.isVisible()) {
+        await showRanking.click()
+        continue
+      }
       await continueButton.click({ timeout: 5_000 }).catch(() => {})
       await page.waitForTimeout(200)
       continue

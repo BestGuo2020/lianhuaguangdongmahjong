@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 test.setTimeout(180_000)
+test.skip(Boolean(process.env.CI) && process.env.E2E_GPU !== '1', '需要实体 GPU。请在带 GPU 的环境中运行，并在 CI 中设置 E2E_GPU=1。')
 const sizes = [[568, 320], [844, 390], [1280, 720], [1920, 1080]]
 for (const theme of ['jade', 'rosewood', 'happyMahjong', 'llm', 'llmAnime']) {
   test(`${theme}: required viewport and measured rendering environment`, async ({ page, browser }) => {

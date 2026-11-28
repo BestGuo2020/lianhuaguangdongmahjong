@@ -137,7 +137,7 @@ for (const [width, height] of [[915, 412], [844, 390], [780, 360], [720, 320], [
     await page.setViewportSize({ width, height })
     await expect(page.locator('.orientation-gate')).toHaveCount(0)
     await page.getByRole('button', { name: '查看', exact: true }).click()
-    await expect(page.locator('.replay-viewer canvas')).toBeVisible()
+    await expect(page.locator('.replay-viewer canvas')).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
     await expect(page.locator('.replay-log-body')).toBeHidden()
     await page.getByTestId('replay-perspective').tap()

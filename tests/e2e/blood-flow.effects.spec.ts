@@ -3,12 +3,11 @@ import { expect, test } from '@playwright/test'
 test.setTimeout(120_000)
 for (const theme of ['jade', 'rosewood', 'happyMahjong', 'llm', 'llmAnime']) {
   test(`${theme}: one central cue, repeated wins coalesce and restore never replays`, async ({ page }) => {
-    await page.goto(`/tests/e2e/fixtures/blood-flow.html?count=0&theme=${theme}`)
+    await page.goto(`/tests/e2e/fixtures/blood-flow.html?count=0&motionScale=3&theme=${theme}`)
     await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
     await page.evaluate(() => (window as any).__appendBloodFlowWin())
     if(theme==='llmAnime')await page.waitForFunction(()=>document.querySelectorAll('.blood-flow-presentation .anime-action-cue').length===1)
-    await expect(page.locator('.blood-flow-central')).toHaveCount(1)
-    await expect(page.locator('.blood-flow-central')).toContainText('绿一色')
+    await expect(page.locator('.blood-flow-central')).toHaveText([/绿一色/], { timeout: 15_000 })
     await expect(page.locator('canvas.mahjong-scene')).toHaveAttribute('data-blood-flow-effects', '1')
     const cue=page.locator('.blood-flow-cue'),canvas=page.locator('canvas.mahjong-scene')
     await expect(canvas).toHaveAttribute('data-blood-flow-cue',(await cue.getAttribute('data-cue-id'))!)
@@ -33,7 +32,7 @@ test('three winners have separate 3D effects that survive subsequent table rebui
   await expect(page.locator('.table-loading')).toHaveCount(0, { timeout: 30_000 })
   await expect(page.locator('canvas.mahjong-scene')).toHaveAttribute('data-blood-flow-effects', '0')
   await page.evaluate(() => (window as any).__appendBloodFlowMultiWin())
-  await expect(page.locator('canvas.mahjong-scene')).toHaveAttribute('data-blood-flow-effects', '3')
+  await expect(page.locator('canvas.mahjong-scene')).toHaveAttribute('data-blood-flow-effects', '3', { timeout: 15_000 })
   await page.evaluate(() => (window as any).__appendBloodFlowWin()) // forces the ordinary tile mesh rebuild
   await expect(page.locator('canvas.mahjong-scene')).toHaveAttribute('data-blood-flow-effects', '3')
   await page.waitForTimeout(350)

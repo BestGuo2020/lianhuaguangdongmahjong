@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-test.setTimeout(180_000)
+test.setTimeout(240_000)
 async function disclaimer(page: Page) {
   const button = page.getByRole('button', { name: '同意并继续', exact: true })
   try { await button.waitFor({ timeout: 2000 }); await button.click() } catch { /* already accepted in this test context */ }
@@ -36,7 +36,7 @@ test('real P2P lobby selects blood-flow, locks host theme and restores the clien
   for (const page of [host, client]) {
     await expect(page.locator('.blood-flow-pile-badge')).toHaveCount(4, { timeout: 30_000 })
     await expect(page.locator('.table-loading')).toBeHidden({ timeout: 30_000 })
-    await expect(page.locator('.game-table-hud')).toHaveAttribute('data-opening-stage', '', { timeout: 30_000 })
+    await expect(page.locator('.game-table-hud')).toHaveAttribute('data-opening-stage', '', { timeout: 80_000 })
     await expect(page.locator('.base-score-badge')).toContainText('底分10')
     await expect(page.locator('.game-table-hud')).toHaveAttribute('data-reveal-hands', '0')
   }

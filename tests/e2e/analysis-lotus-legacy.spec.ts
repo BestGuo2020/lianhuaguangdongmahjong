@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { shortenGameTimers } from './fixtures/shorten-game-timers'
+import { shortenGameTimers, stubTableRenderer } from './fixtures/analysis-app'
 
 // 「莲花麻将·翻精癞子」分析记录的端到端（约定 §9 的 P0 + P1）：
 // ① 真实引擎 + 真实分析区跑完一场 ⇒ 从 IndexedDB 读回，断言记录形状（config/decisionState/decision/settlement/reproduction）、
@@ -102,8 +102,6 @@ async function runProbe(page: import('@playwright/test').Page, query: string): P
   expect(probe.errors, `录制报错：${probe.errors.join(' | ')}`).toEqual([])
   return probe
 }
-
-test.describe.configure({ mode: 'serial' })
 
 test('翻精癞子：真实引擎跑完一场 → 记录形状、遮蔽、窗口 ID、结算守恒、导出包自包含', async ({ page }) => {
   const pageErrors: string[] = []
@@ -326,6 +324,7 @@ test('app-path：走真实 App 打完一场东风场，从分析库读回翻精�
   test.setTimeout(660_000)
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
+  await stubTableRenderer(page)
   await page.goto('/')
   await page.locator('.game-settings button', { hasText: '玩法' }).click()
   await page.getByRole('button', { name: /莲花麻将 翻精/ }).click()
@@ -337,6 +336,7 @@ test('app-path：走真实 App 打完一场东风场，从分析库读回翻精�
     .toBeGreaterThanOrEqual(4)
 
   const finalButton = page.getByRole('button', { name: '返回大厅' })
+  const showRanking = page.getByRole('button', { name: '查看最终排名', exact: true })
   const continueButton = page.getByRole('button', { name: /^继续/ })
   const enabledTiles = page.locator('.hand-tile-slot .mahjong-tile:not(.disabled)')
   const passButton = page.locator('.action-bar').getByRole('button', { name: '过', exact: true })
@@ -344,6 +344,11 @@ test('app-path：走真实 App 打完一场东风场，从分析库读回翻精�
   const until = Date.now() + 540_000
   while (Date.now() < until) {
     if (await finalButton.count() && await finalButton.isVisible().catch(() => false)) break
+    if (await showRanking.isVisible()) {
+      await showRanking.click()
+      await expect(finalButton).toBeVisible({ timeout: 30_000 })
+      break
+    }
     if (await continueButton.count() && await continueButton.isVisible().catch(() => false)) {
       await continueButton.click({ timeout: 5_000 }).catch(() => {})
       advanced += 1

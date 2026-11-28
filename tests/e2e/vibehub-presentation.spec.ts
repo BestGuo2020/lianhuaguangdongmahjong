@@ -165,10 +165,15 @@ test('P2P 双客户端移动房间、AI 上限、主题锁定与重连恢复', a
     await expect(host.locator('.room-code-copied')).toHaveClass(/visible/)
     expect(Math.abs((await measure()).center - before.center)).toBeLessThanOrEqual(1)
     const geometry = await host.evaluate(() => ({
-      roots: ['html', 'body', '.game-app', '.lobby'].map(s => { const e = document.querySelector(s)!; return [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight] }),
+      roots: ['html', 'body', '.game-app', '.lobby'].map(selector => {
+        const element = document.querySelector(selector)!
+        return { selector, x: element.scrollWidth - element.clientWidth, y: element.scrollHeight - element.clientHeight }
+      }),
       content: [...document.querySelectorAll('.room-seat, .room-owner-actions button, .room-actions-row button')].map(e => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom } }),
     }))
-    for (const [x, y] of geometry.roots) { expect(x).toBeLessThanOrEqual(1); expect(y).toBeLessThanOrEqual(1) }
+    for (const { selector, x, y } of geometry.roots) {
+      expect(Math.max(x, y), `${selector} at ${size.width}×${size.height} overflows by ${x}×${y}px`).toBeLessThanOrEqual(1)
+    }
     for (const r of geometry.content) { expect(r.top).toBeGreaterThanOrEqual(0); expect(r.bottom).toBeLessThanOrEqual(size.height) }
     await capture(host, `llmAnime-room-${size.width}`)
   }
@@ -176,6 +181,7 @@ test('P2P 双客户端移动房间、AI 上限、主题锁定与重连恢复', a
   await expect(host.locator('.lobby-dialog-backdrop')).toHaveAttribute('data-table-theme', 'llmAnime')
   await expect(host.locator('.lobby-dialog')).toHaveClass(/character-dialog/)
   await host.getByRole('radio', { name: /千问大小姐/ }).click()
+  await host.locator('.lobby-dialog-close').click()
   await expect(host.locator('.room-character-entry')).toContainText('千问大小姐')
   const reconnectUrl = client.url()
   await client.close()

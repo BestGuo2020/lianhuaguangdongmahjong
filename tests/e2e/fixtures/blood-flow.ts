@@ -108,17 +108,17 @@ let serial = batches.length, restore = 0
 let actionAudio:ReturnType<typeof createBloodFlowAudioBridge>|null=null,voiceSerial=0
 function announceBatch(batch:WinBatch){for(const record of batch.winners)actionAudio?.present({id:++voiceSerial,actorIndex:(record.winner-viewer+4)%4,
   type:batch.source.kind==='draw'?'self-draw':batch.source.kind==='added-kong'?'robbed-kong-win':'discard-win',sourceIndex:batch.source.kind==='draw'?null:(batch.source.seat-viewer+4)%4,tile:batch.source.tile,meldIndex:-1})}
-;(window as any).__appendBloodFlowWin = () => {
+;(window as any).__appendBloodFlowWin = (winner: Seat = 0) => {
   const id = `live-${++serial}`, winScore = scorePatterns(['all-green'], true, 'self-draw')
-  const deltas = vector(s => s === 0 ? winScore.paymentPerPayer * 3 : -winScore.paymentPerPayer)
-  const ordinal = liveState.value.seats[0].winCount + 1
-  const source = { id: `${id}-source`, seat: 0 as Seat, tile: 's2' as TileType, kind: 'draw' as const }
+  const deltas = vector(s => s === winner ? winScore.paymentPerPayer * 3 : -winScore.paymentPerPayer)
+  const ordinal = liveState.value.seats[winner].winCount + 1
+  const source = { id: `${id}-source`, seat: winner, tile: 's2' as TileType, kind: 'draw' as const }
   const batch: WinBatch = { authorityEpoch: 'fixture', sequence: serial, roundId: 'fixture-round', ruleVersion: 'lotus-blood-flow-v1', batchId: id,
-    windowId: id, source, deltas, scoresAfter: [2000, 2000, 2000, 2000], nextAction: { kind: 'draw', seat: 1 },
-    winners: [{ id: `${id}-record`, batchId: id, winner: 0, ordinal, sourceEventId: source.id, score: winScore, deltas }] }
+    windowId: id, source, deltas, scoresAfter: [2000, 2000, 2000, 2000], nextAction: { kind: 'draw', seat: ((winner + 1) % 4) as Seat },
+    winners: [{ id: `${id}-record`, batchId: id, winner, ordinal, sourceEventId: source.id, score: winScore, deltas }] }
   liveState.value = { ...liveState.value, batches: [...liveState.value.batches, batch],
-    seats: [{ ...liveState.value.seats[0], winCount: ordinal, locked: true }, liveState.value.seats[1], liveState.value.seats[2], liveState.value.seats[3]] }
-  liveAction.value = { id: serial, type: 'self-draw', actorIndex: 0, sourceIndex: null, tile: 's2', meldIndex: -1 }
+    seats: vector(seat => seat === winner ? { ...liveState.value.seats[seat], winCount: ordinal, locked: true } : liveState.value.seats[seat]) }
+  liveAction.value = { id: serial, type: 'self-draw', actorIndex: (winner - viewer + 4) % 4, sourceIndex: null, tile: 's2', meldIndex: -1 }
   announceBatch(batch)
 }
 ;(window as any).__restoreBloodFlow = () => { liveState.value = { ...liveState.value, presentationKey: `restore-${++restore}` } }

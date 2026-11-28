@@ -318,14 +318,25 @@ test('Phase 10 llmAnime 思考气泡、call 与 win 复用既有轻量资产', a
   await expect(bubble).not.toContainText(/reasoning|chain of thought|原始推理/i)
 
   const cue = page.locator('.anime-action-cue')
+  const sources = await page.evaluate(async () => {
+    const [{ materializedImageSrc }, { LLM_ANIME_ASSET_VERSION, SHIPPED_ANIME_ACTION_CARD_CHARACTERS }] = await Promise.all([
+      import('/src/game/core/presentation/imagePreload.ts'),
+      import('/src/game/core/presentation/llmAnimeAssets.ts'),
+    ])
+    const forAction = (kind: 'call' | 'win') => SHIPPED_ANIME_ACTION_CARD_CHARACTERS.flatMap(id => {
+      const url = `/themes/llm-anime/${LLM_ANIME_ASSET_VERSION}/characters/${id}/actions/${kind}.jpg`
+      return [url, materializedImageSrc(url)].filter(Boolean)
+    })
+    return { call: forAction('call'), win: forAction('win') }
+  })
   await expect(cue).toHaveAttribute('data-action-kind', 'peng')
-  await expect(cue.locator('img').first()).toHaveAttribute('src', /\/actions\/call\.jpg$/)
+  expect(sources.call).toContain(await cue.locator('img').first().getAttribute('src'))
   await page.evaluate(() => {
     const labWindow = window as typeof window & { __setTableActionCueLab?: (type: string, actorIndex?: number) => void }
     labWindow.__setTableActionCueLab?.('self-draw', 1)
   })
   await expect(cue).toHaveAttribute('data-action-kind', 'win')
-  await expect(cue.locator('img').first()).toHaveAttribute('src', /\/actions\/win\.jpg$/)
+  expect(sources.win).toContain(await cue.locator('img').first().getAttribute('src'))
 })
 
 test('Phase 8 移动联机入房后聚焦房间且房间码稳定居中', async ({ browser }) => {

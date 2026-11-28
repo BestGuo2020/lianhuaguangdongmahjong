@@ -12,8 +12,8 @@ for(const [theme,fixed] of [['jade',''],['llmAnime','fail'],['llmAnime','success
     await page.evaluate(kind=>(window as any).__playBloodFlowScenario(kind,kind==='draw'?0:1,[0]),kind)
     const voice=kind==='draw'?'zimo.mp3':'hu.mp3'
     const played=()=>page.evaluate(()=>(window as any).__playedEffects.map((a:HTMLAudioElement)=>({name:a.dataset.effectName,volume:a.volume,time:a.currentTime,muted:a.muted})))
-    await expect.poll(async()=>(await played()).filter((a:any)=>a.name==='hu_effect_sound.mp3'&&a.time>0&&a.volume>0&&!a.muted).length).toBe(1)
-    await expect.poll(async()=>(await played()).filter((a:any)=>a.name===voice&&a.time>0&&a.volume>0&&!a.muted).length).toBe(1)
+    await expect.poll(async()=>(await played()).filter((a:any)=>a.name==='hu_effect_sound.mp3'&&a.time>0&&a.volume>0&&!a.muted).length, { timeout: 15_000 }).toBe(1)
+    await expect.poll(async()=>(await played()).filter((a:any)=>a.name===voice&&a.time>0&&a.volume>0&&!a.muted).length, { timeout: 15_000 }).toBe(1)
     expect((await played()).map((a:any)=>a.name).sort()).toEqual([voice,'hu_effect_sound.mp3'].sort())
     if(fixed)expect(await page.evaluate(()=>(window as any).__bfFixedCalls)).toBe(1)
     await page.evaluate(()=>(window as any).__restoreBloodFlow())

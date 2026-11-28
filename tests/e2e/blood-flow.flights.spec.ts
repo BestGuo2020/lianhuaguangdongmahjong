@@ -11,14 +11,17 @@ for(const count of [12,24,40])test(`new win flies to its persistent level after 
   expect(first.level).toBe(count/4);expect(first.column).toBe(0)
   expect(first.target.y).toBeCloseTo(.31+count/4*.47)
   expect(first.source).not.toEqual(first.target)
-  // The source now remains visible before takeoff; wait for actual flight,
-  // including this fixture's 4x slow-motion scale, instead of the old 60ms hop.
-  await expect.poll(async()=>(await flights())[0]?.current.progress??0,{timeout:2000}).toBeGreaterThan(0)
-  const next=(await flights())[0]
-  expect(next.current.progress).toBeLessThan(1)
+  // Sample in the browser so another Playwright round trip cannot miss the in-flight frame.
+  const frame = await page.waitForFunction(previousProgress => {
+    const canvas = document.querySelector('canvas.mahjong-scene')
+    const [flight] = JSON.parse(canvas?.getAttribute('data-blood-flow-flights') || '[]')
+    const progress = flight?.current.progress
+    return progress > 0 && progress < 1 && progress !== previousProgress ? flight : null
+  }, first.current.progress, { timeout: 15_000 })
+  const next = await frame.jsonValue()
   expect(next.current).not.toEqual(first.current)
   await page.screenshot({path:`test-results/blood-flow-flight-${count+1}.png`})
-  await expect.poll(async()=>(await flights()).length,{timeout:5000}).toBe(0)
+  await expect.poll(async()=>(await flights()).length,{timeout:15_000}).toBe(0)
   await expect(page.locator('[data-pile-seat="0"]')).toContainText(`胡 ${count+1}次`)
   await page.evaluate(()=>(window as any).__restoreBloodFlow())
   await expect(canvas).toHaveAttribute('data-blood-flow-flights','[]')

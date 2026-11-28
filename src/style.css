@@ -1254,7 +1254,7 @@ button { font: inherit; }
 .room-panel { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; padding: 14px; border: 1px solid rgba(211,174,87,.3); border-radius: 9px; background: rgba(3,18,13,.6); }
 .room-code { color: #d0c39e; font-size: 13px; letter-spacing: .1em; cursor: pointer; user-select: none; }
 .room-code:hover strong { color: #ffd97a; }
-.room-code strong { margin-left: 6px; color: #ffe6a5; font: 900 26px "Noto Serif SC", serif; letter-spacing: .3em; }
+.room-code strong { color: #ffe6a5; font: 900 26px "Noto Serif SC", serif; letter-spacing: .3em; }
 .room-code-copied { margin-left: 8px; padding: 1px 7px; border: 1px solid rgba(154,201,126,.5); border-radius: 8px; background: rgba(154,201,126,.12); color: #9ac97e; font-size: 11px; letter-spacing: .05em; }
 .room-game-config { display: flex; justify-content: center; gap: 7px; margin-top: -5px; color: #887f67; font-size: 12px; }
 .room-game-config b { color: #d5bd83; font-weight: 700; }
@@ -3242,7 +3242,7 @@ button { font: inherit; }
   .lobby-actions .lobby-links { margin-top: 5px; }
   .lobby-account-slot { margin-top: 5px; }
   .lobby-actions .waku-account { padding: 5px 8px; }
-  .lobby.room-focused .lobby-layout { grid-template-columns: minmax(0, 1fr); }
+  .lobby.room-focused .lobby-layout { grid-template-columns: minmax(0, 1fr); height: 100%; }
   .lobby.room-focused .lobby-visual,
   .lobby.room-focused .mode-selector,
   .lobby.room-focused .lobby-account-slot,
@@ -3534,12 +3534,13 @@ button { font: inherit; }
   .room-seats { flex: 0 0 auto; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; min-height: 0; }
   .room-seat { min-width: 0; padding: 5px 6px; }
   .room-owner-actions { flex: 0 0 auto; flex-direction: row; gap: 7px; }
-  .room-owner-actions > button { flex: 1; min-height: 38px; padding: 5px 10px; }
+  .lobby-actions .room-owner-actions > button { flex: 1; min-height: 38px; padding: 5px 10px; }
   .room-start { min-width: 0; }
   .room-actions-row { flex: 0 0 auto; justify-content: center; gap: 8px; }
 }
 
 @container (max-height: 340px) {
+  .lobby.room-focused .room-panel { gap: 4px; }
   .lobby.room-focused .room-seats { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
   .lobby:not(.room-focused) .lobby-actions { padding: 6px; }
   .lobby-actions .mode-selector { margin-bottom: 4px; }

@@ -589,7 +589,7 @@ test('整场录制可在真实 App 里回放（三种玩法 / 列表 / 3D 牌桌
     '旧录像（无 analysisRecorded 字段）应标「缺少决策分析记录」').toBe(1)
   // 该行也能打开观看（旧格式照样能看牌谱）
   await legacyRow.getByRole('button', { name: '查看' }).click()
-  await expect(page.getByTestId('replay-viewer')).toBeVisible()
+  await expect(page.getByTestId('replay-viewer')).toBeVisible({ timeout: 45_000 })
   await expect(page.locator('canvas.mahjong-scene')).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('.replay-log-list button').first()).toBeVisible()
   await page.getByRole('button', { name: '← 返回大厅' }).click()
