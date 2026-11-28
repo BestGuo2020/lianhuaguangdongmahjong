@@ -418,6 +418,9 @@ const userDrawnIndex = computed(() => {
 
 watch([userIdentity, handRack], ([identity, rack], _, onCleanup) => {
   if (!identity || !rack) return
+  const deferMeasurement = window.matchMedia('(hover: none) and (pointer: coarse)').matches
+  let frame = 0
+  let timer = 0
   const measure = () => {
     const firstTile = rack.firstElementChild
     identityBesideHand.value = Boolean(firstTile
@@ -426,9 +429,25 @@ watch([userIdentity, handRack], ([identity, rack], _, onCleanup) => {
   const observer = new ResizeObserver(measure)
   observer.observe(identity)
   observer.observe(rack)
-  const stop = watch([() => displayedUserHand.value.length, userDrawnIndex], measure, { immediate: true, flush: 'post' })
+  const stop = watch([() => displayedUserHand.value.length, userDrawnIndex, () => props.user.melds.length], () => {
+    if (!deferMeasurement) {
+      measure()
+      return
+    }
+    if (frame || timer) return
+    // 先提交摸打造成的 DOM 变动，再读取手牌位置，避免在同一次更新里强制排版。
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      timer = window.setTimeout(() => {
+        timer = 0
+        measure()
+      }, 0)
+    })
+  }, { immediate: true, flush: 'post' })
   onCleanup(() => {
     observer.disconnect()
+    cancelAnimationFrame(frame)
+    clearTimeout(timer)
     stop()
   })
 }, { flush: 'post' })
@@ -571,6 +590,7 @@ function onAvatarError(entry: GamePlayer) {
     <MahjongTable3D
       :key="`${themeName}:${tableLoadAttempt}`"
       :theme-name="themeName"
+      retain-discard-frame
       :players="players" :local-seat="user.seat" :current-player="currentPlayer" :last-discard="lastDiscard"
       :wall="wall" :wall-head-drawn="wallHeadDrawn" :wall-count="wallCount"
       :horses="result?.horses" :reveal-hands="tableRevealHands" :winner-index="winningPlayerIndex"

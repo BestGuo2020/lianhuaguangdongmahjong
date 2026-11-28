@@ -7,6 +7,8 @@ import type { BloodFlowCue } from '../../../game/variants/lotus/bloodFlow/presen
 import type { KongWeatherCue } from '../../../game/core/presentation/kongWeather'
 
 export interface TableProps {
+  /** 实时牌桌在触屏设备上可保留上一帧，用于单张飞牌的局部重绘。 */
+  retainDiscardFrame?: boolean
   kongWeather?: readonly KongWeatherCue[]
   /** 血流胡牌牌堆（盖楼）：实时给完整 WinBatch，回放给按"胡"步累积的结构子集。 */
   bloodFlowBatches?: readonly WinPileBatch[]

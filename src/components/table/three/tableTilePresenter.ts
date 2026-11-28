@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { isHorseForSeat, sortTilesWithJokers } from '../../../game/core/rules/tiles'
 import { meldDisplayTiles, meldSourceTileIndex } from '../../../game/core/rules/rules'
 import { addedKongTileOffset, TABLE_LAYOUT, meldTileCenter, discardTileLayout, meldTrackTransform, concealedMeldClear, concealedSideX } from '../../../game/core/presentation/tableLayout'
@@ -33,6 +32,11 @@ interface DealTween extends InstanceTween {
   target: THREE.Vector3
 }
 
+interface DiscardTween extends DealTween {
+  elapsed: number
+  lastFrameAt: number | null
+}
+
 interface MeldTween extends InstanceTween {
   baseX: number
   baseZ: number
@@ -41,6 +45,7 @@ interface MeldTween extends InstanceTween {
 }
 
 interface TableTilePresenterOptions {
+  smoothDiscardFrames?: boolean
   projectOwnDraw?(point:{x:number;y:number}):THREE.Vector3|null
   props: Readonly<ResolvedTableProps>
   scene: THREE.Scene
@@ -69,10 +74,14 @@ export function createTableTilePresenter(options: TableTilePresenterOptions) {
   const WALL_DEAL_ORIGIN_Y = options.wallDealOriginY
   const dealTweens: DealTween[] = []
   const meldTweens: MeldTween[] = []
-  const discardTweens: DealTween[] = []
+  const discardTweens: DiscardTween[] = []
+  const movingDiscard = { id: -1, position: new THREE.Vector3() }
+  let wallHeadInstance: ReturnType<TileInstanceRenderer['add']> | null = null
+  const hiddenPosition = new THREE.Vector3()
+  const hiddenRotation = new THREE.Quaternion()
   let continuingDeals = new Map<string, DealTween>()
   let continuingMelds = new Map<string, MeldTween>()
-  let continuingDiscards = new Map<string, DealTween>()
+  let continuingDiscards = new Map<string, DiscardTween>()
   let animatedDealSerial = -1
   let pendingDealAnimation = false
   let animatedFlipKey: string | null = null
@@ -252,6 +261,8 @@ function addDiscards(playerIndex) {
         quat,
         startedAt: continuing?.startedAt ?? performance.now(),
         duration: 360,
+        elapsed: continuing?.elapsed ?? 0,
+        lastFrameAt: continuing?.lastFrameAt ?? null,
       })
     } else {
       addTableTile(pos, quat, tileName)
@@ -259,7 +270,7 @@ function addDiscards(playerIndex) {
     if (highlighted) {
       // 最新一张弃牌的高亮垫片保持独立 mesh（仅 1 张，无需合批）。
       const marker = new THREE.Mesh(
-        ownDynamic(new RoundedBoxGeometry(.76, .045, 1.02, 2, .02)),
+        scene.userData.discardHighlightGeometry,
         scene.userData.highlightMaterial,
       )
       marker.position.set(transform.x, y - .205, transform.z + PLAY_AREA_OFFSET_Z)
@@ -494,6 +505,7 @@ function addFlipIndicator() {
 // 开杠/红中从牌尾补张（pop）不计入，因此牌尾端会正确地随之缩短。
 // 莲花麻将：翻精墩整体移出牌墙，牌墙张位跳过翻精墩，并在该墩翻出指示牌。
 function addWall() {
+  wallHeadInstance = null
   const tiles = props.wall || []
   if (!tiles.length) return
   const breakIndex = resolveBreakIndex()
@@ -517,7 +529,8 @@ function addWall() {
     const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, slot.rotationY, 0))
     // 背朝上：绕 X 转 180°，使 base 底面的牌背（backMaterial）朝上（与暗杠首尾一致）。
     quat.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0)))
-    addTableTile(new THREE.Vector3(slot.x, y, slot.z), quat, null)
+    const instance = addTableTile(new THREE.Vector3(slot.x, y, slot.z), quat, null)
+    if (index === 0) wallHeadInstance = instance
   })
   addFlipIndicator()
 }
@@ -577,9 +590,8 @@ function sourcePose(source:SourceTileEvent):FlightPose {
   const p=discardSourcePos(seat)
   return {x:seat===0?5.8:p.x,y:p.y,z:p.z,rotation:seat*Math.PI/2,tilt:seat===0?0:-Math.PI/2}
 }
-function rebuildTableTiles({ reuseInstances = false }: { reuseInstances?: boolean } = {}) {
+function rebuildTableTiles() {
   if (!scene || !props.players.length || !scene.userData.tileImages) return
-  const reuse = reuseInstances && tileInstances.canReuse()
   const epoch=`${props.bloodFlowPresentationKey}/${props.localSeat}`
   // Rebind active motions to the newly built instances. Refreshing a snapshot
   // or a blood-flow overlay must not erase a normal discard/meld mid-flight.
@@ -590,20 +602,22 @@ function rebuildTableTiles({ reuseInstances = false }: { reuseInstances?: boolea
   )
   continuingDeals = active(dealTweens)
   continuingMelds = active(meldTweens)
-  continuingDiscards = active(discardTweens)
+  continuingDiscards = options.smoothDiscardFrames
+    ? new Map((retain ? discardTweens : []).map(tween => [tween.motionKey, tween]))
+    : active(discardTweens)
   pendingDealAnimation = props.dealAnimation.serial !== animatedDealSerial
   if (props.openingStage !== 'flip') animatedFlipKey = null
   if(epoch!==sourceEpoch){sourceEpoch=epoch;sourceTransforms.clear();ownDrawScreens.clear()}
   drawnTransforms.clear();addedTransforms.clear();flights.length=0
   handFaceInstances.length = 0
-  if (!reuse) clearDynamicScene()
+  clearDynamicScene()
   dealTweens.length = 0
   meldTweens.length = 0
   discardTweens.length = 0
   pendingTableActionAnimation = props.tableActionEvent?.id !== animatedTableActionId
     ? props.tableActionEvent
     : null
-  beginTableInstances(reuse)
+  beginTableInstances()
   for (let playerIndex = 0; playerIndex < 4; playerIndex += 1) {
     addConcealedHand(playerIndex)
     addDiscards(playerIndex)
@@ -639,7 +653,7 @@ function rebuildTableTiles({ reuseInstances = false }: { reuseInstances?: boolea
   animatedDealSerial = props.dealAnimation.serial
   // Sample the original timeline before this rebuilt frame is rendered, so the
   // tile neither snaps to its destination nor restarts from its origin.
-  animate(now, new THREE.Vector3())
+  animate(now, new THREE.Vector3(), false)
   continuingDeals.clear(); continuingMelds.clear(); continuingDiscards.clear()
   if (pendingTableActionAnimation) animatedTableActionId = pendingTableActionAnimation.id
   pendingTableActionAnimation = null
@@ -647,7 +661,7 @@ function rebuildTableTiles({ reuseInstances = false }: { reuseInstances?: boolea
   options.addWinningDisplayTile()
 }
 
-  function animate(time: number, scratchVector: THREE.Vector3) {
+  function animate(time: number, scratchVector: THREE.Vector3, presented = true) {
     for(const flight of flights){
       const p=sampleBloodFlowFlight(flight.source,flight.target,flight.cue,time,prefersReducedMotion());flight.current=p
       const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,p.rotation,0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(p.tilt??0,0,0)))
@@ -671,14 +685,27 @@ function rebuildTableTiles({ reuseInstances = false }: { reuseInstances?: boolea
       return progress < 1
     })
     meldTweens.splice(0, meldTweens.length, ...keepMeld)
+    const smooth = options.smoothDiscardFrames
+    const drawTime = smooth && presented && discardTweens.length ? performance.now() : 0
     const keepDiscard = discardTweens.filter((tween) => {
-      const progress = Math.min(1, Math.max(0, (time - tween.startedAt) / tween.duration))
-      const eased = 1 - (1 - progress) ** 3
+      // WebView 的 rAF 时间戳可能早于弃牌。移动端从实际提交的首帧起步，
+      // 长帧后分步追赶，重绑实例时不消耗飞牌时间。
+      if (smooth && presented) {
+        if (tween.lastFrameAt !== null) tween.elapsed += Math.min(32, Math.max(0, drawTime - tween.lastFrameAt))
+        tween.lastFrameAt = drawTime
+      }
+      const elapsed = smooth ? tween.elapsed : time - tween.startedAt
+      const progress = Math.min(1, Math.max(0, elapsed / tween.duration))
+      const eased = smooth ? progress * progress * (3 - 2 * progress) : 1 - (1 - progress) ** 3
       const arc = Math.sin(progress * Math.PI) * .32
       const bounce = Math.sin(progress * Math.PI) * (1 - progress) * .1
       scratchVector.lerpVectors(tween.origin, tween.target, eased)
       scratchVector.y = THREE.MathUtils.lerp(tween.origin.y, tween.target.y, eased) + arc + bounce
       tileInstances.set(tween.baseIndex, tween.capMesh, tween.capIndex, scratchVector, tween.quat, 1)
+      if (smooth) {
+        movingDiscard.id = animatedDiscardId
+        movingDiscard.position.copy(scratchVector)
+      }
       return progress < 1
     })
     discardTweens.splice(0, discardTweens.length, ...keepDiscard)
@@ -686,6 +713,17 @@ function rebuildTableTiles({ reuseInstances = false }: { reuseInstances?: boolea
   }
 
   return { rebuild: rebuildTableTiles, animate, meldTransform, alignMeldBottom, sourceTileRotationOffset,
+    removeWallHead() {
+      if (!wallHeadInstance || props.wall.length < 3 || props.openingStage || props.revealHands || props.winEffect || props.winPresentation) return false
+      // 本家手牌由 HUD 绘制，3D 只需移除原牌头及其接触阴影。
+      const { baseIndex, capMesh, capIndex } = wallHeadInstance
+      tileInstances.set(baseIndex, capMesh, capIndex, hiddenPosition, hiddenRotation, 0)
+      wallHeadInstance = null
+      return true
+    },
+    singleMovingDiscard() {
+      return discardTweens.length === 1 && !dealTweens.length && !meldTweens.length && !flights.length ? movingDiscard : null
+    },
     // 相机实验室读取真实实例几何的投影，供 HUD 遮挡验收；正式构建不采集手牌实例。
     handFaceScreenRects(camera: THREE.Camera) {
       camera.updateMatrixWorld()

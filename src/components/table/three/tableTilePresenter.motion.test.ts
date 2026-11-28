@@ -5,15 +5,16 @@ import type { TileInstanceRenderer } from './tileInstanceRenderer'
 import type { ResolvedTableProps } from './tableRenderTypes'
 import type { GamePlayer, Meld, TableActionType, TileType } from '../../../game/core/contracts/types'
 
-function setup(meld?: Meld, action?: TableActionType) {
+function setup(meld?: Meld, action?: TableActionType, smoothDiscardFrames = false) {
   let now = 0
   vi.spyOn(performance, 'now').mockImplementation(() => now)
   const scene = new THREE.Scene()
   scene.userData.tileImages = {}
   scene.userData.highlightMaterial = new THREE.MeshBasicMaterial()
+  scene.userData.discardHighlightGeometry = new THREE.BoxGeometry()
   const rendered: { face: TileType | null; position: THREE.Vector3; scale: number }[] = []
   const instances = {
-    begin: () => { rendered.length = 0 }, finish: () => {}, canReuse: () => false,
+    begin: () => { rendered.length = 0 }, finish: () => {},
     add: (position: THREE.Vector3, _q: THREE.Quaternion, face: TileType | null, _opacity = 1, origin = position, scale = 1) => {
       const index = rendered.length
       rendered.push({ face, position: origin.clone(), scale })
@@ -33,7 +34,7 @@ function setup(meld?: Meld, action?: TableActionType) {
     tableActionEvent: action ? { id: 1, type: action, actorIndex: 0, sourceIndex: 1, tile: 'm5', meldIndex: 0 } : null,
   } as unknown as ResolvedTableProps
   const dynamicGroups: THREE.Object3D[] = []
-  const presenter = createTableTilePresenter({ props, scene, dynamicGroups, ownDynamic: value => value,
+  const presenter = createTableTilePresenter({ props, scene, dynamicGroups, smoothDiscardFrames, ownDynamic: value => value,
     clearDynamicScene: () => { dynamicGroups.splice(0).forEach(g => g.removeFromParent()) },
     makeFaceTile: () => new THREE.Group(), tableScene: { makeDimmedHorseTile: () => new THREE.Group(),
       makeGoldGlow: () => new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()), makeGoldVerticalGlow: () => new THREE.Sprite() },
@@ -104,6 +105,49 @@ describe('shared normal tile animations survive state refreshes', () => {
     expect(s.presenter.animate(400, new THREE.Vector3())).toBe(false)
     s.setNow(500); s.presenter.rebuild()
     expect(s.presenter.animate(500, new THREE.Vector3())).toBe(false)
+  })
+
+  it('keeps the first mobile flight frame and caps the advance after a long frame', () => {
+    const s = setup(undefined, undefined, true)
+    const scratch = new THREE.Vector3()
+    s.props.players[0].discards = ['m5']
+    s.props.lastDiscard = { id: 7, from: 0, tile: 'm5' }
+    s.presenter.rebuild()
+    const origin = s.rendered[0].position.clone()
+    s.setNow(100)
+    expect(s.presenter.animate(80, scratch)).toBe(true)
+    expect(s.rendered[0].position).toEqual(origin)
+
+    s.setNow(520)
+    expect(s.presenter.animate(510, scratch)).toBe(true)
+    const partial = s.rendered[0].position.clone()
+    expect(partial.distanceTo(origin)).toBeGreaterThan(0)
+    expect(partial.distanceTo(origin)).toBeLessThan(1)
+    expect(s.presenter.singleMovingDiscard()).toMatchObject({ id: 7, position: partial })
+
+    s.presenter.rebuild()
+    expect(s.rendered[0].position).toEqual(partial)
+    for (let now = 552; now <= 872; now += 32) {
+      s.setNow(now)
+      s.presenter.animate(now, scratch)
+    }
+    expect(s.presenter.singleMovingDiscard()).toBeNull()
+  })
+
+  it.each([null, 0])('hides only the drawn wall tile for flip stack %s', flipStack => {
+    const s = setup()
+    s.props.wall = ['m1', 'm3', 'm4', 'm5']
+    s.props.flipStack = flipStack as number
+    s.presenter.rebuild()
+    const rest = s.rendered.slice(1).map(tile => tile.position.clone())
+    s.props.wall.shift()
+    s.props.wallHeadDrawn++
+    expect(s.presenter.removeWallHead()).toBe(true)
+    expect(s.rendered.map(tile => tile.scale)).toEqual([0, ...rest.map(() => 1)])
+    expect(s.rendered.slice(1).map(tile => tile.position)).toEqual(rest)
+    expect(s.presenter.removeWallHead()).toBe(false)
+    s.presenter.rebuild()
+    expect(s.rendered.map(tile => tile.position)).toEqual(rest)
   })
 
   it.each([

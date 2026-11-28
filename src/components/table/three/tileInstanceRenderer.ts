@@ -1,20 +1,18 @@
 import * as THREE from 'three'
 import type { TileType } from '../../../game/core/contracts/types'
+import type { TileMarker } from './tileMarker'
 
 interface TileInstanceRendererOptions {
   capacity?: number
   scene: THREE.Scene
-  ownDynamic<T>(resource: T): T
-  dynamicGroups: THREE.Object3D[]
+  own<T>(resource: T): T
   getAtlasMaterial(): THREE.Material
   getJokerAtlasMaterial?: () => THREE.Material
   getWildcardAtlasMaterial?: () => THREE.Material
   getLaiziAtlasMaterial?: () => THREE.Material
   getAtlasCapGeometry(): THREE.BufferGeometry
   atlasCellUvFor(tile: TileType): { u: number; v: number }
-  isJoker?: (tile: TileType) => boolean
-  isWildcard?: (tile: TileType) => boolean
-  isLaizi?: (tile: TileType) => boolean
+  markerFor?(tile: TileType): TileMarker
   /** 二次元接触阴影：传入牌下阴影所在的桌面 Y（如 0.075），为每张牌铺一块柔和贴片阴影。 */
   contactShadowY?: number
 }
@@ -42,196 +40,121 @@ export function makeContactShadowTexture() {
 }
 
 export function createTileInstanceRenderer(options: TileInstanceRendererOptions) {
-  const INSTANCE_CAPACITY = options.capacity ?? 260
-  let baseMesh: THREE.InstancedMesh | null = null
-  let backCapMesh: THREE.InstancedMesh | null = null
-  let atlasCapMesh: THREE.InstancedMesh | null = null
-  let jokerAtlasCapMesh: THREE.InstancedMesh | null = null
-  let wildcardAtlasCapMesh: THREE.InstancedMesh | null = null
-  let laiziAtlasCapMesh: THREE.InstancedMesh | null = null
-  let shadowMesh: THREE.InstancedMesh | null = null
-  let atlasUvAttribute: THREE.InstancedBufferAttribute | null = null
-  let atlasUvData: Float32Array | null = null
-  let jokerAtlasUvAttribute: THREE.InstancedBufferAttribute | null = null
-  let jokerAtlasUvData: Float32Array | null = null
-  let wildcardAtlasUvAttribute: THREE.InstancedBufferAttribute | null = null
-  let wildcardAtlasUvData: Float32Array | null = null
-  let laiziAtlasUvAttribute: THREE.InstancedBufferAttribute | null = null
-  let laiziAtlasUvData: Float32Array | null = null
-  let backCapCount = 0
-  let atlasCapCount = 0
-  let jokerAtlasCapCount = 0
-  let wildcardAtlasCapCount = 0
-  let laiziAtlasCapCount = 0
+  const capacity = options.capacity ?? 260
+  const { scene, own } = options
+  const meshes: THREE.InstancedMesh[] = []
+  let baseMesh: THREE.InstancedMesh
+  let backCapMesh: THREE.InstancedMesh
+  let atlasCapMesh: THREE.InstancedMesh
+  let markerCaps: Record<Exclude<TileMarker, false>, THREE.InstancedMesh>
+  let shadowMesh: THREE.InstancedMesh | undefined
   let instanceCount = 0
+  let building = false
   const matrix = new THREE.Matrix4()
   const scaleVector = new THREE.Vector3()
   const shadowMatrix = new THREE.Matrix4()
   const shadowPosition = new THREE.Vector3()
-  const shadowScale = new THREE.Vector3()
+
+  function createMesh(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], castsShadow = true) {
+    const mesh = own(new THREE.InstancedMesh(geometry, material, capacity))
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    mesh.castShadow = castsShadow
+    mesh.receiveShadow = castsShadow
+    mesh.frustumCulled = false
+    scene.add(mesh)
+    meshes.push(mesh)
+    return mesh
+  }
 
   function createCap(topMaterial: THREE.Material, geometry: THREE.BufferGeometry) {
-    const cap = options.ownDynamic(new THREE.InstancedMesh(
-      geometry,
-      [options.scene.userData.tileSide, options.scene.userData.tileSide, topMaterial,
-        options.scene.userData.tileBottom, options.scene.userData.tileSide, options.scene.userData.tileSide],
-      INSTANCE_CAPACITY,
-    ))
-    cap.castShadow = true
-    cap.receiveShadow = true
-    cap.frustumCulled = false
-    options.scene.add(cap)
-    options.dynamicGroups.push(cap)
-    return cap
+    const { tileSide, tileBottom } = scene.userData
+    return createMesh(geometry, [tileSide, tileSide, topMaterial, tileBottom, tileSide, tileSide])
   }
 
-  function canReuse() {
-    return Boolean(
-      baseMesh?.parent === options.scene
-      && backCapMesh?.parent === options.scene
-      && atlasCapMesh?.parent === options.scene
-      && jokerAtlasCapMesh?.parent === options.scene
-      && wildcardAtlasCapMesh?.parent === options.scene
-      && laiziAtlasCapMesh?.parent === options.scene
-      && (options.contactShadowY == null || shadowMesh?.parent === options.scene),
-    )
+  function createAtlasCap(topMaterial: THREE.Material, geometry: THREE.BufferGeometry) {
+    geometry.setAttribute('aUvOffset', new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2)
+      .setUsage(THREE.DynamicDrawUsage))
+    return createCap(topMaterial, geometry)
   }
 
-  function begin(reuse = false) {
-    if (!reuse || !canReuse()) {
-      baseMesh = options.ownDynamic(new THREE.InstancedMesh(
-        options.scene.userData.tileBaseGeometry,
-        [options.scene.userData.faceSide, options.scene.userData.faceSide, options.scene.userData.faceSide,
-          options.scene.userData.backMaterial, options.scene.userData.faceSide, options.scene.userData.faceSide],
-        INSTANCE_CAPACITY,
-      ))
-      baseMesh.castShadow = true
-      baseMesh.receiveShadow = true
-      baseMesh.frustumCulled = false
-      options.scene.add(baseMesh)
-      options.dynamicGroups.push(baseMesh)
-      backCapMesh = createCap(options.scene.userData.tileBottom, options.scene.userData.tileCapGeometry)
-      atlasCapMesh = createCap(options.getAtlasMaterial(), options.getAtlasCapGeometry())
-      jokerAtlasCapMesh = createCap(
-        options.getJokerAtlasMaterial?.() ?? options.getAtlasMaterial(),
-        options.ownDynamic(options.getAtlasCapGeometry().clone()),
-      )
-      wildcardAtlasCapMesh = createCap(
-        options.getWildcardAtlasMaterial?.() ?? options.getAtlasMaterial(),
-        options.ownDynamic(options.getAtlasCapGeometry().clone()),
-      )
-      laiziAtlasCapMesh = createCap(
-        options.getLaiziAtlasMaterial?.() ?? options.getAtlasMaterial(),
-        options.ownDynamic(options.getAtlasCapGeometry().clone()),
-      )
-      if (options.contactShadowY != null) {
-        const shadowTexture = options.ownDynamic(makeContactShadowTexture())
-        const shadowMaterial = options.ownDynamic(new THREE.MeshBasicMaterial({
-          map: shadowTexture,
-          transparent: true,
-          depthWrite: false,
-        }))
-        shadowMesh = options.ownDynamic(new THREE.InstancedMesh(
-          options.ownDynamic(new THREE.PlaneGeometry(1.15, 1.45)),
-          shadowMaterial,
-          INSTANCE_CAPACITY,
-        ))
-        shadowMesh.frustumCulled = false
-        shadowMesh.renderOrder = 1
-        options.scene.add(shadowMesh)
-        options.dynamicGroups.push(shadowMesh)
+  function begin() {
+    if (!baseMesh) {
+      const { tileBaseGeometry, tileCapGeometry, faceSide, backMaterial, tileBottom } = scene.userData
+      const atlasGeometry = options.getAtlasCapGeometry()
+      const atlasMaterial = options.getAtlasMaterial()
+      baseMesh = createMesh(tileBaseGeometry, [faceSide, faceSide, faceSide, backMaterial, faceSide, faceSide])
+      backCapMesh = createCap(tileBottom, tileCapGeometry)
+      atlasCapMesh = createAtlasCap(atlasMaterial, atlasGeometry)
+      markerCaps = {
+        joker: createAtlasCap(options.getJokerAtlasMaterial?.() ?? atlasMaterial, own(atlasGeometry.clone())),
+        wildcard: createAtlasCap(options.getWildcardAtlasMaterial?.() ?? atlasMaterial, own(atlasGeometry.clone())),
+        laizi: createAtlasCap(options.getLaiziAtlasMaterial?.() ?? atlasMaterial, own(atlasGeometry.clone())),
       }
-      atlasUvData = new Float32Array(INSTANCE_CAPACITY * 2)
-      atlasUvAttribute = new THREE.InstancedBufferAttribute(atlasUvData, 2)
-      atlasCapMesh.geometry.setAttribute('aUvOffset', atlasUvAttribute)
-      jokerAtlasUvData = new Float32Array(INSTANCE_CAPACITY * 2)
-      jokerAtlasUvAttribute = new THREE.InstancedBufferAttribute(jokerAtlasUvData, 2)
-      jokerAtlasCapMesh.geometry.setAttribute('aUvOffset', jokerAtlasUvAttribute)
-      wildcardAtlasUvData = new Float32Array(INSTANCE_CAPACITY * 2)
-      wildcardAtlasUvAttribute = new THREE.InstancedBufferAttribute(wildcardAtlasUvData, 2)
-      wildcardAtlasCapMesh.geometry.setAttribute('aUvOffset', wildcardAtlasUvAttribute)
-      laiziAtlasUvData = new Float32Array(INSTANCE_CAPACITY * 2)
-      laiziAtlasUvAttribute = new THREE.InstancedBufferAttribute(laiziAtlasUvData, 2)
-      laiziAtlasCapMesh.geometry.setAttribute('aUvOffset', laiziAtlasUvAttribute)
+      if (options.contactShadowY != null) {
+        const texture = own(makeContactShadowTexture())
+        const material = own(new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }))
+        shadowMesh = createMesh(own(new THREE.PlaneGeometry(1.15, 1.45)), material, false)
+        shadowMesh.renderOrder = 1
+      }
     }
-    backCapCount = 0
-    atlasCapCount = 0
-    jokerAtlasCapCount = 0
-    wildcardAtlasCapCount = 0
-    laiziAtlasCapCount = 0
+    building = true
     instanceCount = 0
+    for (const mesh of meshes) mesh.count = 0
+  }
+
+  function updateMatrix(mesh: THREE.InstancedMesh, index: number, value: THREE.Matrix4) {
+    mesh.setMatrixAt(index, value)
+    // 重排时在 finish 合并整批范围，飞牌时只上传变更的实例。
+    if (!building) {
+      const attr = mesh.instanceMatrix
+      attr.addUpdateRange(index * attr.itemSize, attr.itemSize)
+      attr.needsUpdate = true
+    }
   }
 
   function set(baseIndex: number, capMesh: THREE.InstancedMesh, capIndex: number, position: THREE.Vector3, quaternion: THREE.Quaternion, scale: number) {
     scaleVector.setScalar(scale)
     matrix.compose(position, quaternion, scaleVector)
-    baseMesh!.setMatrixAt(baseIndex, matrix.multiply(TILE_BASE_OFFSET))
+    updateMatrix(baseMesh, baseIndex, matrix.multiply(TILE_BASE_OFFSET))
     matrix.compose(position, quaternion, scaleVector)
-    capMesh.setMatrixAt(capIndex, matrix.multiply(TILE_CAP_OFFSET))
-    // setMatrixAt only mutates the CPU-side buffer. Mark both attributes dirty so
-    // deal/discard/meld tween matrices are uploaded on the next render frame.
-    baseMesh!.instanceMatrix.needsUpdate = true
-    capMesh.instanceMatrix.needsUpdate = true
+    updateMatrix(capMesh, capIndex, matrix.multiply(TILE_CAP_OFFSET))
     if (shadowMesh && options.contactShadowY != null) {
       shadowPosition.set(position.x + CONTACT_SHADOW_OFFSET_X, options.contactShadowY, position.z + CONTACT_SHADOW_OFFSET_Z)
-      shadowScale.setScalar(scale)
-      shadowMatrix.compose(shadowPosition, CONTACT_SHADOW_QUAT, shadowScale)
-      shadowMesh.setMatrixAt(baseIndex, shadowMatrix)
-      shadowMesh.instanceMatrix.needsUpdate = true
+      shadowMatrix.compose(shadowPosition, CONTACT_SHADOW_QUAT, scaleVector)
+      updateMatrix(shadowMesh, baseIndex, shadowMatrix)
     }
   }
 
   function add(position: THREE.Vector3, quaternion: THREE.Quaternion, face: TileType | null, scale = 1, initialPosition: THREE.Vector3 | null = null, initialScale: number | null = null) {
-    if (instanceCount >= INSTANCE_CAPACITY) throw new Error('Tile instance capacity exceeded')
+    if (instanceCount >= capacity) throw new Error('Tile instance capacity exceeded')
     const baseIndex = instanceCount++
-    const joker = Boolean(face && options.isJoker?.(face))
-    const wildcard = Boolean(face && !joker && options.isWildcard?.(face))
-    const laizi = Boolean(face && !joker && !wildcard && options.isLaizi?.(face))
-    const capMesh = !face ? backCapMesh!
-      : joker ? jokerAtlasCapMesh!
-        : wildcard ? wildcardAtlasCapMesh!
-          : laizi ? laiziAtlasCapMesh!
-            : atlasCapMesh!
-    const capIndex = !face ? backCapCount++
-      : joker ? jokerAtlasCapCount++
-        : wildcard ? wildcardAtlasCapCount++
-          : laizi ? laiziAtlasCapCount++
-            : atlasCapCount++
+    const marker = face && options.markerFor?.(face)
+    const capMesh = marker ? markerCaps[marker] : face ? atlasCapMesh : backCapMesh
+    const capIndex = capMesh.count++
     if (face) {
       const uv = options.atlasCellUvFor(face)
-      const uvData = joker ? jokerAtlasUvData!
-        : wildcard ? wildcardAtlasUvData!
-          : laizi ? laiziAtlasUvData!
-            : atlasUvData!
-      uvData[capIndex * 2] = uv.u
-      uvData[capIndex * 2 + 1] = uv.v
+      capMesh.geometry.getAttribute('aUvOffset').setXY(capIndex, uv.u, uv.v)
     }
     set(baseIndex, capMesh, capIndex, initialPosition ?? position, quaternion, initialScale ?? scale)
     return { baseIndex, capMesh, capIndex }
   }
 
   function finish() {
-    baseMesh!.count = instanceCount
-    backCapMesh!.count = backCapCount
-    atlasCapMesh!.count = atlasCapCount
-    jokerAtlasCapMesh!.count = jokerAtlasCapCount
-    wildcardAtlasCapMesh!.count = wildcardAtlasCapCount
-    laiziAtlasCapMesh!.count = laiziAtlasCapCount
+    building = false
+    baseMesh.count = instanceCount
     if (shadowMesh) shadowMesh.count = instanceCount
-    baseMesh!.instanceMatrix.needsUpdate = true
-    backCapMesh!.instanceMatrix.needsUpdate = true
-    atlasCapMesh!.instanceMatrix.needsUpdate = true
-    jokerAtlasCapMesh!.instanceMatrix.needsUpdate = true
-    wildcardAtlasCapMesh!.instanceMatrix.needsUpdate = true
-    laiziAtlasCapMesh!.instanceMatrix.needsUpdate = true
-    if (shadowMesh) shadowMesh.instanceMatrix.needsUpdate = true
-    if (atlasUvAttribute) atlasUvAttribute.needsUpdate = true
-    if (jokerAtlasUvAttribute) jokerAtlasUvAttribute.needsUpdate = true
-    if (wildcardAtlasUvAttribute) wildcardAtlasUvAttribute.needsUpdate = true
-    if (laiziAtlasUvAttribute) laiziAtlasUvAttribute.needsUpdate = true
+    for (const mesh of meshes) {
+      if (!mesh.count) continue
+      for (const attr of [mesh.instanceMatrix, mesh.geometry.getAttribute('aUvOffset') as THREE.BufferAttribute | undefined]) {
+        if (!attr) continue
+        attr.clearUpdateRanges()
+        attr.addUpdateRange(0, mesh.count * attr.itemSize)
+        attr.needsUpdate = true
+      }
+    }
   }
 
-  return { begin, canReuse, add, set, finish }
+  return { begin, add, set, finish }
 }
 
 export type TileInstanceRenderer = ReturnType<typeof createTileInstanceRenderer>

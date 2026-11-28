@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeGroups, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { TILE_TYPES } from '../../../game/core/rules/tiles'
 import { windForSeat } from '../../../game/core/presentation/tableLayout'
 import type { TileType } from '../../../game/core/contracts/types'
@@ -808,6 +809,8 @@ function updateMachineTexture() {
   texture.needsUpdate = true
 }
 
+const staticMeshes: THREE.Mesh[] = []
+
 function addStaticMesh(geometry, material, x, y, z) {
   own(geometry)
   const item = new THREE.Mesh(geometry, material)
@@ -815,6 +818,7 @@ function addStaticMesh(geometry, material, x, y, z) {
   item.castShadow = theme.staticTableCastShadow !== false
   item.receiveShadow = true
   scene.add(item)
+  staticMeshes.push(item)
   return item
 }
 
@@ -860,11 +864,17 @@ function addTable() {
     ...theme.tile.back,
   })))
   scene.userData.highlightMaterial = own(new THREE.MeshStandardMaterial({ ...theme.highlight }))
+  scene.userData.discardHighlightGeometry = own(new RoundedBoxGeometry(.76, .045, 1.02, 2, .02))
   // 牌体几何由整桌共享，避免每次手牌、牌河更新时重复构建和销毁圆角网格。
   // 绿色牌背层略微内收，白色正面层形成完整外轮廓。
   const tileGeometry = theme.tileGeometry ?? { segments: 6, baseRadius: .07, capRadius: .072 }
-  scene.userData.tileBaseGeometry = own(new RoundedBoxGeometry(.68, .22, .94, tileGeometry.segments, tileGeometry.baseRadius))
-  scene.userData.tileCapGeometry = own(new RoundedBoxGeometry(.69, .34, .95, tileGeometry.segments, tileGeometry.capRadius))
+  const baseGeometry = mergeVertices(new RoundedBoxGeometry(.68, .22, .94, tileGeometry.segments, tileGeometry.baseRadius), 1e-6)
+  const capGeometry = mergeVertices(new RoundedBoxGeometry(.69, .34, .95, tileGeometry.segments, tileGeometry.capRadius), 1e-6)
+  // 同材质侧面共用一次绘制，牌背和牌面保留各自的材质槽及 UV。
+  for (const group of baseGeometry.groups) if (group.materialIndex !== 3) group.materialIndex = 0
+  for (const group of capGeometry.groups) if (group.materialIndex !== 2 && group.materialIndex !== 3) group.materialIndex = 0
+  scene.userData.tileBaseGeometry = own(mergeGroups(baseGeometry))
+  scene.userData.tileCapGeometry = own(mergeGroups(capGeometry))
   if (theme.tileAoIntensity) {
     ;[scene.userData.tileBaseGeometry, scene.userData.tileCapGeometry].forEach((geometry: THREE.BufferGeometry) => {
       const uv = geometry.getAttribute('uv')
@@ -1027,10 +1037,12 @@ function addTable() {
   machineMesh.castShadow = true
   machineMesh.receiveShadow = true
   scene.add(machineMesh)
+  staticMeshes.push(machineMesh)
 }
 
   return {
     addTable,
+    staticMeshes,
     updateMachineTexture,
     makeFaceMaterial,
     makeDimmedHorseTile,

@@ -5,7 +5,6 @@ import { createTileInstanceRenderer } from './tileInstanceRenderer'
 describe('tileInstanceRenderer', () => {
   it.each([260, 512])('updates tile matrices through capacity %i without silently truncating a tower', (capacity) => {
     const scene = new THREE.Scene()
-    const dynamicGroups: THREE.Object3D[] = []
     const geometry = new THREE.BoxGeometry(1, 1, 1)
     const atlasGeometry = geometry.clone()
     const material = new THREE.MeshBasicMaterial()
@@ -19,8 +18,7 @@ describe('tileInstanceRenderer', () => {
     const renderer = createTileInstanceRenderer({
       capacity,
       scene,
-      dynamicGroups,
-      ownDynamic: (resource) => resource,
+      own: (resource) => resource,
       getAtlasMaterial: () => material,
       getAtlasCapGeometry: () => atlasGeometry,
       atlasCellUvFor: () => ({ u: 0, v: 0 }),
@@ -34,9 +32,11 @@ describe('tileInstanceRenderer', () => {
     )
     renderer.finish()
 
-    const baseMesh = dynamicGroups[0] as THREE.InstancedMesh
+    const baseMesh = scene.children[0] as THREE.InstancedMesh
     const baseVersion = baseMesh.instanceMatrix.version
     const capVersion = tile.capMesh.instanceMatrix.version
+    baseMesh.instanceMatrix.clearUpdateRanges()
+    tile.capMesh.instanceMatrix.clearUpdateRanges()
 
     renderer.set(
       tile.baseIndex,
@@ -49,9 +49,13 @@ describe('tileInstanceRenderer', () => {
 
     expect(baseMesh.instanceMatrix.version).toBeGreaterThan(baseVersion)
     expect(tile.capMesh.instanceMatrix.version).toBeGreaterThan(capVersion)
-    for (let i = 1; i < capacity; i++) renderer.add(new THREE.Vector3(i, 0, 0), new THREE.Quaternion(), null)
+    expect(baseMesh.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 16 }])
+    expect(tile.capMesh.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 16 }])
+    renderer.begin()
+    for (let i = 0; i < capacity; i++) renderer.add(new THREE.Vector3(i, 0, 0), new THREE.Quaternion(), null)
     renderer.finish()
     expect(baseMesh.count).toBe(capacity)
+    expect(baseMesh.instanceMatrix.updateRanges).toEqual([{ start: 0, count: capacity * 16 }])
     const last = new THREE.Matrix4()
     baseMesh.getMatrixAt(capacity - 1, last)
     expect(new THREE.Vector3().setFromMatrixPosition(last).x).toBe(capacity - 1)
@@ -62,9 +66,8 @@ describe('tileInstanceRenderer', () => {
     material.dispose()
   })
 
-  it('reuses the same meshes and buffers between deal batches', () => {
+  it('reuses meshes and UV buffers across deal, draw and discard layouts', () => {
     const scene = new THREE.Scene()
-    const dynamicGroups: THREE.Object3D[] = []
     const geometry = new THREE.BoxGeometry(1, 1, 1)
     const atlasGeometry = geometry.clone()
     const material = new THREE.MeshBasicMaterial()
@@ -77,27 +80,32 @@ describe('tileInstanceRenderer', () => {
 
     const renderer = createTileInstanceRenderer({
       scene,
-      dynamicGroups,
-      ownDynamic: (resource) => resource,
+      own: (resource) => resource,
       getAtlasMaterial: () => material,
       getAtlasCapGeometry: () => atlasGeometry,
-      atlasCellUvFor: () => ({ u: 0, v: 0 }),
+      atlasCellUvFor: tile => ({ u: tile === 'east' ? .25 : .5, v: .75 }),
+      markerFor: tile => tile === 'white' ? 'laizi' : false,
     })
 
+    const position = new THREE.Vector3()
+    const rotation = new THREE.Quaternion()
     renderer.begin()
-    renderer.add(new THREE.Vector3(), new THREE.Quaternion(), null)
+    renderer.add(position, rotation, null)
+    const firstFace = renderer.add(position, rotation, 'east')
+    const marked = renderer.add(position, rotation, 'white')
     renderer.finish()
-    const firstMeshes = [...dynamicGroups]
+    const firstMeshes = [...scene.children]
     const firstAtlasUv = atlasGeometry.getAttribute('aUvOffset')
 
-    expect(renderer.canReuse()).toBe(true)
-    renderer.begin(true)
-    renderer.add(new THREE.Vector3(1, 0, 0), new THREE.Quaternion(), null)
+    renderer.begin()
+    const face = renderer.add(position, rotation, 'm1')
     renderer.finish()
 
-    expect(dynamicGroups).toEqual(firstMeshes)
     expect(scene.children).toEqual(firstMeshes)
+    expect(face.capMesh).toBe(firstFace.capMesh)
+    expect(marked.capMesh.count).toBe(0)
     expect(atlasGeometry.getAttribute('aUvOffset')).toBe(firstAtlasUv)
+    expect(firstAtlasUv.getX(face.capIndex)).toBe(.5)
 
     geometry.dispose()
     atlasGeometry.dispose()
