@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { shortenGameTimers, stubTableRenderer } from './fixtures/analysis-app'
+import { shortenGameTimers, stubTableRenderer } from './fixtures/app-fixture'
 
 // 「莲花麻将·翻精癞子」分析记录的端到端（约定 §9 的 P0 + P1）：
 // ① 真实引擎 + 真实分析区跑完一场 ⇒ 从 IndexedDB 读回，断言记录形状（config/decisionState/decision/settlement/reproduction）、

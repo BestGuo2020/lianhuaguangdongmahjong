@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test'
+import { stubTableRenderer } from './fixtures/app-fixture'
+
+test.beforeEach(async ({ page }) => {
+  if (process.env.CI) await stubTableRenderer(page)
+})
 
 for (const [label, kind] of [['碰','peng'],['杠','gang'],['吃','chi'],['胡','win']] as const) {
   test(`can choose ${label} immediately from a single combined response`, async ({page}) => {

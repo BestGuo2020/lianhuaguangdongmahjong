@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 
 export async function stubTableRenderer(page: Page) {
-  // The analysis tests exercise App, the game engine and IndexedDB. Browser
-  // tests for the 3D table exercise WebGL separately.
+  // Logic and input tests exercise the HUD and engine with a ready table.
+  // Browser tests for the 3D table exercise WebGL separately.
   await page.route('**/src/components/MahjongTable3D.vue', route => route.fulfill({
     contentType: 'text/javascript',
     body: `export default {

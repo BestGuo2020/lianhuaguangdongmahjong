@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { stubTableRenderer } from './fixtures/analysis-app'
+import { stubTableRenderer } from './fixtures/app-fixture'
 
 // 人类座位的分析记录（§10.6、§10.1、§3.4）：
 // 1. 真人对局提交的是 send()，与机器人分支不同 —— 人类自己的命令必须进记录，且带窗口归属与窗口类型；

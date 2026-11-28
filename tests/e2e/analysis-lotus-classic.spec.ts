@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { shortenGameTimers, stubTableRenderer } from './fixtures/analysis-app'
+import { shortenGameTimers, stubTableRenderer } from './fixtures/app-fixture'
 
 // 莲花广麻 P0+P1 分析记录（约定 §9 的 DoD；P1 见方案 §4）。
 //

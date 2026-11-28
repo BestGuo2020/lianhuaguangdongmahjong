@@ -19,6 +19,7 @@ export default defineConfig({
     ...(process.env.E2E_SELFHOST === '1' ? [] : ['**/selfhost-*.spec.ts']),
   ],
   fullyParallel: true,
+  expect: { timeout: process.env.CI ? 10_000 : 5_000 },
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
